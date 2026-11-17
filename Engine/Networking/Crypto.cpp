@@ -11,7 +11,7 @@
 #include <sstream>
 
 extern "C" {
-#include "../../Libraries/monocypher/monocypher.h"
+#include <monocypher.h>
 }
 
 namespace Net

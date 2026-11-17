@@ -8,9 +8,10 @@
 #include "Model.h"
 
 // Builds models out of primitives in code. Every primitive is placed through the current
-// transform and coloured with the current colour, so composite shapes (a workbench, a
-// crankshaft) are a series of SetTransform/Add calls. UVs are planar in world units scaled
+// transform and coloured with the current colour, so composite shapes
+// are a series of SetTransform/Add calls. UVs are planar in world units scaled
 // by the UV scale, so tiling textures stay the same size across differently sized parts.
+
 class MeshBuilder
 {
 public:
@@ -21,20 +22,25 @@ public:
 	MeshBuilder& SetUVScale(const float& uvScale);
 
 	MeshBuilder& AddBox(const glm::vec3& center, const glm::vec3& size);
+
 	// Solid cylinder along local Y, centred on center.
 	MeshBuilder& AddCylinder(const glm::vec3& center, const float& radius, const float& height, const int& segments = 24);
+
 	// Hollow cylinder along local Y. A partial arc (radians) gives shapes like bearing shells.
-	MeshBuilder& AddTube(const glm::vec3& center, const float& outerRadius, const float& innerRadius, const float& height,
-		const int& segments = 24, const float& arcStart = 0.f, const float& arcEnd = glm::two_pi<float>());
+	MeshBuilder& AddTube(const glm::vec3& center, const float& outerRadius, const float& innerRadius, const float& height, const int& segments = 24, const float& arcStart = 0.f, const float& arcEnd = glm::two_pi<float>());
+
 	// Upward-facing rectangle with a round hole in the middle, e.g. a block deck around one bore.
 	MeshBuilder& AddPlateWithHole(const glm::vec3& center, const glm::vec2& size, const float& holeRadius, const int& segments = 24);
+
 	// A round wire wound into a coil along local Y, starting at base, e.g. a valve spring.
-	MeshBuilder& AddHelix(const glm::vec3& base, const float& coilRadius, const float& wireRadius, const float& height, const float& turns,
-		const int& segmentsPerTurn = 16, const int& wireSegments = 6);
+	MeshBuilder& AddHelix(const glm::vec3& base, const float& coilRadius, const float& wireRadius, const float& height, const float& turns, const int& segmentsPerTurn = 16, const int& wireSegments = 6);
+
 	// UV sphere. inward flips it to be seen from inside, e.g. a sky dome around the camera.
 	MeshBuilder& AddSphere(const glm::vec3& center, const float& radius, const int& rings = 8, const int& segments = 12, const bool& inward = false);
+
 	// Cone along local Y with its base centred on base, e.g. a conifer or a traffic cone.
 	MeshBuilder& AddCone(const glm::vec3& base, const float& radius, const float& height, const int& segments = 12);
+
 	// One flat triangle, facing the side from which a, b, c run counter-clockwise. UVs are planar.
 	MeshBuilder& AddFlatTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
 
