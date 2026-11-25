@@ -17,6 +17,8 @@ uint32_t Object::GetIndex() const
 
 void Object::SetModel(const uint32_t& modelIndex)
 {
+	if (modelIndex != m_modelIndex)
+		Changed();
 	m_modelIndex = modelIndex;
 }
 
@@ -27,6 +29,8 @@ uint32_t Object::GetModelIndex() const
 
 void Object::SetTexture(const uint32_t& index)
 {
+	if (index != m_textureIndex)
+		Changed();
 	m_textureIndex = index;
 }
 
@@ -37,6 +41,8 @@ uint32_t Object::GetTextureIndex() const
 
 Object* Object::SetTint(const glm::vec4& tint)
 {
+	if (tint != m_tint)
+		Changed();
 	m_tint = tint;
 	return this;
 }
@@ -48,6 +54,8 @@ glm::vec4 Object::GetTint() const
 
 Object* Object::SetEmissive(const float& emissive)
 {
+	if (emissive != m_emissive)
+		Changed();
 	m_emissive = emissive;
 	return this;
 }
@@ -59,6 +67,8 @@ float Object::GetEmissive() const
 
 Object* Object::SetVisible(const bool& visible)
 {
+	if (visible != m_visible)
+		Changed();
 	m_visible = visible;
 	return this;
 }
@@ -81,6 +91,8 @@ bool Object::IsPickable() const
 
 Object* Object::SetCastsShadows(const bool& castsShadows)
 {
+	if (castsShadows != m_castsShadows)
+		Changed();
 	m_castsShadows = castsShadows;
 	return this;
 }
@@ -92,6 +104,8 @@ bool Object::CastsShadows() const
 
 Object* Object::SetCastsLampShadows(const bool& castsLampShadows)
 {
+	if (castsLampShadows != m_castsLampShadows)
+		Changed();
 	m_castsLampShadows = castsLampShadows;
 	return this;
 }
@@ -103,6 +117,8 @@ bool Object::CastsLampShadows() const
 
 Object* Object::SetShading(const ObjectShading& shading)
 {
+	if (shading != m_shading)
+		Changed();
 	m_shading = shading;
 	return this;
 }
@@ -114,6 +130,8 @@ ObjectShading Object::GetShading() const
 
 Object* Object::SetInFront(const bool& inFront)
 {
+	if (inFront != m_inFront)
+		Changed();
 	m_inFront = inFront;
 	return this;
 }
@@ -126,4 +144,30 @@ bool Object::IsInFront() const
 bool Object::IsTransparent() const
 {
 	return m_tint.a < 0.999f;
+}
+
+Object* Object::SetShadowOnly(const bool& shadowOnly)
+{
+	if (shadowOnly != m_shadowOnly)
+		Changed();
+	m_shadowOnly = shadowOnly;
+	return this;
+}
+
+bool Object::IsShadowOnly() const
+{
+	return m_shadowOnly;
+}
+
+Object* Object::SetMerged(const bool& merged)
+{
+	if (merged != m_merged)
+		Changed();
+	m_merged = merged;
+	return this;
+}
+
+bool Object::IsMerged() const
+{
+	return m_merged;
 }

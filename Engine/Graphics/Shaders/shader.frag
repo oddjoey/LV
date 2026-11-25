@@ -32,6 +32,7 @@ layout(location = 1) out vec2 outMotion;
 const uint SHADING_UNLIT = 1u;
 const uint SHADING_SKY = 2u;
 const uint SHADING_CUTOUT = 3u;    // lit, cut out by the texture's alpha
+const uint SHADING_BEAM = 4u;      // light scattered in the air: soft-edged glow (see ObjectShading.h)
 
 // Narkowicz's ACES fit: keeps bright sunlight from clipping to flat white.
 vec3 Tonemap(vec3 color) {
@@ -144,6 +145,17 @@ vec4 Shade() {
     if (shading == SHADING_SKY) {
         vec3 direction = normalize(fragWorldPosition - scene.cameraPosition.xyz);
         return vec4(Tonemap(SkyColor(direction)), 1.0);
+    }
+
+    if (shading == SHADING_BEAM) {
+        // Thickest where the vertex colour's red says, gone where its surface is seen edge-on (the cone's silhouette)
+        // and right in front of the camera, and thinned by the fog like anything else that far off.
+        vec3 toCamera = scene.cameraPosition.xyz - fragWorldPosition;
+        float cameraDistance = length(toCamera);
+        float facing = abs(dot(normalize(fragNormal), toCamera / max(cameraDistance, 1e-4)));
+        float fog = clamp(1.0 - exp(-scene.fogColor.w * cameraDistance), 0.0, 1.0);
+        float amount = tint.a * fragColor.r * facing * facing * smoothstep(0.4, 2.0, cameraDistance) * (1.0 - fog);
+        return vec4(Tonemap(tint.rgb * max(emissive, 1.0)), clamp(amount, 0.0, 1.0));
     }
 
     vec3 albedo = fragColor * tint.rgb;

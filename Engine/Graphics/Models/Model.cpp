@@ -192,6 +192,15 @@ Model::Model(const std::string& modelName, const std::vector<Vertex>& vertices, 
 	CalculateBounds();
 }
 
+Model::Model(const std::string& modelName, std::vector<Vertex>&& vertices, std::vector<uint32_t>&& indices)
+	: m_name(modelName), m_vertices(std::move(vertices)), m_indices(std::move(indices))
+{
+	if (m_name.empty() || m_vertices.empty() || m_indices.empty())
+		throw std::runtime_error("Model parameters not valid!");
+
+	CalculateBounds();
+}
+
 Model::~Model()
 {
 }

@@ -210,7 +210,7 @@ std::optional<RaycastHit> ObjectManager::Raycast(const glm::vec3& origin, const 
 
 	for (const auto& object : m_objects)
 	{
-		if (!object->IsVisible() || !object->IsPickable() || !object->GetModelIndex())
+		if (!object->IsVisible() || object->IsMerged() || !object->IsPickable() || !object->GetModelIndex())
 			continue;
 		const Model* model = modelManager->PeekModel(object->GetModelIndex());
 		if (!model)
@@ -222,6 +222,11 @@ std::optional<RaycastHit> ObjectManager::Raycast(const glm::vec3& origin, const 
 		float scaleMax = (std::max)({ std::abs(scale.x), std::abs(scale.y), std::abs(scale.z) });
 		glm::vec3 localCenter = (model->GetBoundsMin() + model->GetBoundsMax()) * 0.5f;
 		float radius = glm::length(model->GetBoundsMax() - model->GetBoundsMin()) * 0.5f * scaleMax;
+		// (Cheaper still, before turning the box's middle round: nowhere near, however it's turned.)
+		const float reach = maxDistance + radius + glm::length(localCenter) * scaleMax;
+		const glm::vec3 toOrigin = object->GetPosition() - origin;
+		if (glm::dot(toOrigin, toOrigin) > reach * reach)
+			continue;
 		glm::vec3 toCenter = object->GetPosition() + object->GetRotation() * (localCenter * scale) - origin;
 		float along = glm::dot(toCenter, direction);
 		if (along < -radius || along > maxDistance + radius || glm::dot(toCenter, toCenter) - along * along > radius * radius)

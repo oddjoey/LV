@@ -39,6 +39,14 @@ public:
 
 	Object* SetCastsShadows(const bool& castsShadows);
 	bool CastsShadows() const;
+	// Only its shadow is drawn: it's in the shadow maps but never seen itself (a first person body, whose shadow the
+	// player should see on the floor while the camera's inside its head).
+	Object* SetShadowOnly(const bool& shadowOnly);
+	bool IsShadowOnly() const;
+	// Drawn as part of a merged model (one model holding many objects' geometry, where they are): not drawn, picked or
+	// shadowed on its own while it is, whatever else it says, and as it was again once it isn't.
+	Object* SetMerged(const bool& merged);
+	bool IsMerged() const;
 	// Whether it shows up in the point lights' shadow maps as well as the sun's (if it casts shadows at
 	// all). Off for something whose lamp shadow could never be seen, so moving it doesn't make every
 	// lamp near it redraw its map.
@@ -64,6 +72,8 @@ private:
 	bool m_visible = true;
 	bool m_pickable = false;
 	bool m_castsShadows = true;
+	bool m_shadowOnly = false;
+	bool m_merged = false;
 	bool m_castsLampShadows = true;
 	ObjectShading m_shading = ObjectShading::LIT;
 	bool m_inFront = false;

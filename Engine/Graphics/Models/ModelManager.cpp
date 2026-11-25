@@ -98,3 +98,94 @@ std::vector<std::string> ModelManager::GetModelNames() const
 		names[i + 1] = m_models[i]->m_name;
 	return names;
 }
+uint32_t ModelManager::CreateDynamicModel(const std::string& name, std::vector<Vertex> vertices, std::vector<uint32_t> indices)
+{
+	auto graphics = Graphics::Get();
+	DynamicBuffers buffers;
+	const vk::DeviceSize vertexBytes = (std::max<size_t>)(vertices.size(), 1) * sizeof(Vertex);
+	const vk::DeviceSize indexBytes = (std::max<size_t>)(indices.size(), 1) * sizeof(uint32_t);
+	buffers.vertexBuffer = graphics->CreateBuffer(vertexBytes, vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eVertexBuffer,
+		vk::MemoryPropertyFlagBits::eDeviceLocal, buffers.vertexMemory);
+	buffers.indexBuffer = graphics->CreateBuffer(indexBytes, vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eIndexBuffer,
+		vk::MemoryPropertyFlagBits::eDeviceLocal, buffers.indexMemory);
+	if (!vertices.empty())
+		graphics->CopyDataToBuffer(const_cast<Vertex*>(vertices.data()), vertices.size() * sizeof(Vertex), buffers.vertexBuffer);
+	if (!indices.empty())
+		graphics->CopyDataToBuffer(const_cast<uint32_t*>(indices.data()), indices.size() * sizeof(uint32_t), buffers.indexBuffer);
+
+	const auto indexCount = static_cast<uint32_t>(indices.size());
+	auto model = std::make_shared<Model>(name, std::move(vertices), std::move(indices));
+	uint32_t index = 0;
+	if (!m_freeDynamic.empty())
+	{
+		index = m_freeDynamic.back();
+		m_freeDynamic.pop_back();
+		m_models[index - 1] = model;
+		model->SetIndex(index);
+	}
+	else
+	{
+		AddModel(model);
+		index = model->GetIndex();
+	}
+	// (Its geometry starts at the start of its own buffers.)
+	m_verticesOffsets.resize(m_models.size(), 0);
+	m_indicesOffsets.resize(m_models.size(), 0);
+	m_indicesCounts.resize(m_models.size(), 0);
+	m_dynamic.resize(m_models.size());
+	m_verticesOffsets[index - 1] = 0;
+	m_indicesOffsets[index - 1] = 0;
+	m_indicesCounts[index - 1] = indexCount;
+	m_dynamic[index - 1] = buffers;
+	return index;
+}
+
+void ModelManager::ReleaseDynamicModel(uint32_t index)
+{
+	if (index == 0 || index > m_dynamic.size() || !m_dynamic[index - 1])
+		return;
+	// (The frames in flight may still be drawing from them.)
+	m_retired.push_back({ *m_dynamic[index - 1], 4 });
+	m_dynamic[index - 1].reset();
+	m_indicesCounts[index - 1] = 0;
+	m_freeDynamic.push_back(index);
+}
+
+void ModelManager::CollectReleased()
+{
+	std::erase_if(m_retired, [&](auto& retired) {
+		if (--retired.second > 0)
+			return false;
+		FreeBuffers(retired.first);
+		return true;
+	});
+}
+
+void ModelManager::DestroyDynamicModels()
+{
+	for (const auto& [buffers, frames] : m_retired)
+		FreeBuffers(buffers);
+	m_retired.clear();
+	for (auto& buffers : m_dynamic)
+		if (buffers)
+		{
+			FreeBuffers(*buffers);
+			buffers.reset();
+		}
+}
+
+const ModelManager::DynamicBuffers* ModelManager::DynamicOf(uint32_t index) const
+{
+	if (index == 0 || index > m_dynamic.size() || !m_dynamic[index - 1])
+		return nullptr;
+	return &*m_dynamic[index - 1];
+}
+
+void ModelManager::FreeBuffers(const DynamicBuffers& buffers)
+{
+	auto& device = Graphics::Get()->m_logicalDevice;
+	device.destroyBuffer(buffers.vertexBuffer, nullptr);
+	device.freeMemory(buffers.vertexMemory, nullptr);
+	device.destroyBuffer(buffers.indexBuffer, nullptr);
+	device.freeMemory(buffers.indexMemory, nullptr);
+}
