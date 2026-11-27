@@ -1,4 +1,5 @@
 #include "InputManager.h"
+#include "../Lordi.h"
 
 CLASS_SINGLETON_SOURCE(InputManager)
 
@@ -8,10 +9,10 @@ double InputManager::m_scrollAccumulated = 0.0;
 
 InputManager::InputManager()
 {
-	m_graphics = Graphics::Get();
+	m_graphics = Lordi::Get()->GetGraphics();
 	glfwSetKeyCallback(m_graphics->m_window, KeyCallback);
 	glfwSetScrollCallback(m_graphics->m_window, ScrollCallback);
-	m_imguiManager = IMGUIManager::Get();
+	m_imguiManager = Lordi::Get()->GetIMGUIManager();
 }
 
 InputManager::~InputManager()

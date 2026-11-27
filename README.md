@@ -139,18 +139,21 @@ MyGame/
 
 ### The main calls
 
+Every engine system is reached through Lordi (`auto lordi = Lordi::Get();`); the systems' own `Get` functions are private.
+
 | What | How |
 |---|---|
-| A procedural model | `MeshBuilder b; b.SetColor(...).AddBox(...); ModelManager::Get()->CreateModel(b.Build("Name"))->GetIndex()` |
-| A model from a file | `ModelManager::Get()->CreateModel(Model(name, path, options))` |
-| A texture | `TextureManager::Get()->CreateTexture({ name, path })`, or `CreateTexture(name, width, height, rgbaPixels)` |
-| An object | `ObjectManager::Get()->CreateObject(Object(position, rotation, scale, modelIndex, textureIndex))`, then `SetTint`, `SetEmissive`, `SetShading`, `SetCastsShadows`, `SetVisible`… |
-| A camera | `CameraManager::Get()->CreateCamera(...)`, `SetActiveCamera(camera)` |
-| Lighting | Fill a `SceneLighting` (sun, sky, interior box, fog, exposure, point lights, with `castsShadows` on the ones that should) and call `Renderer::Get()->SetSceneLighting(...)` every frame it changes |
-| Shadows | `Renderer::Get()->SetShadowSettings({ resolution, distance })` (resolution 0 turns them off) |
-| Video | `Graphics::Get()->SetDisplayMode(...)`, `SetVSync(...)`, `SetDLSSMode(...)`, `Lordi::Get()->SetFrameLimit(...)` |
-| After a cut | `Renderer::Get()->ResetTemporalHistory()` so DLSS doesn't blend in the old view |
-| Input | `InputManager::Get()`: key/mouse state, presses, cursor lock |
+| A procedural model | `MeshBuilder b; b.SetColor(...).AddBox(...); lordi->GetModelManager()->CreateModel(b.Build("Name"))->GetIndex()` |
+| A model from a file | `lordi->GetModelManager()->CreateModel(Model(name, path, options))` |
+| A texture | `lordi->GetTextureManager()->CreateTexture({ name, path })`, or `CreateTexture(name, width, height, rgbaPixels)` |
+| An object | `lordi->GetObjectManager()->CreateObject(Object(position, rotation, scale, modelIndex, textureIndex))`, then `SetTint`, `SetEmissive`, `SetShading`, `SetCastsShadows`, `SetVisible`… |
+| A camera | `lordi->GetCameraManager()->CreateCamera(...)`, `SetActiveCamera(camera)` |
+| Lighting | Fill a `SceneLighting` (sun, sky, interior box, fog, exposure, point lights, with `castsShadows` on the ones that should) and call `lordi->GetRenderer()->SetSceneLighting(...)` every frame it changes |
+| Shadows | `lordi->GetRenderer()->SetShadowSettings({ resolution, distance })` (resolution 0 turns them off) |
+| Video | `lordi->GetGraphics()->SetDisplayMode(...)`, `SetVSync(...)`, `SetDLSSMode(...)`, `lordi->SetFrameLimit(...)` |
+| After a cut | `lordi->GetRenderer()->ResetTemporalHistory()` so DLSS doesn't blend in the old view |
+| Input | `lordi->GetInputManager()`: key/mouse state, presses, cursor lock |
+| Audio | `lordi->GetAudioManager()`: `AddClip`, `Play`, `StartLoop`/`SetLoop`/`StopLoop`, bus and master volumes; call `Update()` once a frame |
 
 Models, textures and objects can also be added once the game is running. Object indices are 1-based; model and texture index 0 means none.
 

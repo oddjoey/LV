@@ -1,5 +1,6 @@
 #include "Graphics.h"
 #include "Models/ModelManager.h"
+#include "../Lordi.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -279,7 +280,7 @@ void Graphics::CreateSwapChain()
 	if (!formatFound)
 		LOG_WARNING("Requested swapchain format/color space not found on device, using device's first format/color format...");
 
-	auto graphicsSettings = Settings::Get()->GetGraphicsSettings();
+	auto graphicsSettings = Lordi::Get()->GetSettings()->GetGraphicsSettings();
 	switch (graphicsSettings.eVSync)
 	{
 		case VSyncOptions::NONE:
@@ -537,7 +538,7 @@ void Graphics::CreateGraphicsPipeline()
 vk::ShaderModule Graphics::LoadShaderModule(const char* path)
 {
 	// Relative to Lordi's folder, which a game with Lordi as a submodule sets in its settings.
-	auto shaderCode = Utility::ReadFile(Settings::Get()->GetGraphicsSettings().sEngineRoot + path);
+	auto shaderCode = Utility::ReadFile(Lordi::Get()->GetSettings()->GetGraphicsSettings().sEngineRoot + path);
 	vk::ShaderModuleCreateInfo shaderInfo {
 		.flags = {},
 		.codeSize = shaderCode.size(),
@@ -554,7 +555,7 @@ void Graphics::CreateScenePipelines(vk::RenderPass renderPass, vk::SampleCountFl
 {
 	LOG_DEBUG("Creating shader modules for vertex and fragment shaders...");
 
-	auto graphicsSettings = Settings::Get()->GetGraphicsSettings();
+	auto graphicsSettings = Lordi::Get()->GetSettings()->GetGraphicsSettings();
 
 	// Load shader byte code into memory
 	m_shaderModuleVertex = LoadShaderModule(vertexPath);
@@ -1779,7 +1780,7 @@ bool Graphics::IsDeviceSuitable(const vk::PhysicalDevice& device)
 	else if (sampleCountFlags & vk::SampleCountFlagBits::e2)
 		m_MSAAMax = vk::SampleCountFlagBits::e2;
 
-	auto settings = Settings::Get()->GetGraphicsSettings();
+	auto settings = Lordi::Get()->GetSettings()->GetGraphicsSettings();
 	switch (settings.eMSAA)
 	{
 	case MSAAOptions::X1:
@@ -2043,7 +2044,7 @@ void Graphics::InitializeWindow()
 	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 	glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
 
-	auto settings = Settings::Get()->GetGraphicsSettings();
+	auto settings = Lordi::Get()->GetSettings()->GetGraphicsSettings();
 
 	m_window = glfwCreateWindow(settings.uiWindowWidth, settings.uiWindowHeight, settings.sWindowName.c_str(), nullptr, nullptr);
 	if (m_window == nullptr)
@@ -2086,7 +2087,7 @@ void Graphics::CleanupVulkan()
 		m_logicalDevice.freeMemory(pending.memory, nullptr);
 	}
 	m_pendingUploads.clear();
-	ModelManager::Get()->DestroyDynamicModels();
+	Lordi::Get()->GetModelManager()->DestroyDynamicModels();
 
 	for (const auto& buffer : m_manageBuffers)
 		m_logicalDevice.destroyBuffer(buffer, nullptr);

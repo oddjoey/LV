@@ -88,8 +88,8 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
-    <IncludePath>G:\Programming\Libraries\Vulkan-SDK\Include;G:\Programming\Libraries\stb_image;G:\Programming\Libraries\magic_enum-v0.9.7\include;G:\Programming\Libraries\termcolor;G:\Programming\Libraries\glm;G:\Programming\Libraries\tinyobjloader;G:\Programming\Libraries\glfw\glfw\include;G:\Programming\C++\Projects\LV\Libraries\imgui\backends;G:\Programming\C++\Projects\LV\Libraries\imgui;$(ProjectDir)Libraries\DLSS\include;$(IncludePath)</IncludePath>
-    <LibraryPath>D:\Programming\Libraries\glfw\build\src\Release;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(ProjectDir)Libraries\monocypher\src;$(ProjectDir)Libraries\vulkan\Include;$(ProjectDir)Libraries\glfw-3.4\include;$(ProjectDir)Libraries\imgui;$(ProjectDir)Libraries\glm;$(ProjectDir)Libraries\magic_enum\include\magic_enum;$(ProjectDir)Libraries\stb;$(ProjectDir)Libraries\termcolor\include\termcolor;$(ProjectDir)Libraries\tinyobjloader;$(ProjectDir)Libraries\ufbx;$(ProjectDir)Libraries\DLSS\include;$(IncludePath)</IncludePath>
+    <LibraryPath>$(LibraryPath)</LibraryPath>
     <SourcePath>$(SourcePath)</SourcePath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -161,7 +161,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
@@ -174,14 +174,29 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>vulkan-1.lib;glfw3.lib;nvsdk_ngx_d.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>D:\Programming\Libraries\Vulkan-SDK\Lib;D:\Programming\Libraries\glfw-3.3.9.bin.WIN64\lib-vc2022;$(ProjectDir)Libraries\DLSS\lib\Windows_x86_64\x64</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(ProjectDir)Libraries\vulkan\Lib;$(ProjectDir)Libraries\glfw-3.4\lib-vc2026;$(ProjectDir)Libraries\DLSS\lib\Windows_x86_64\x64</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /y /d "$(ProjectDir)Libraries\DLSS\lib\Windows_x86_64\rel\nvngx_dlss.dll" "$(OutDir)"</Command>
       <Message>Copy the DLSS runtime next to the executable</Message>
     </PostBuildEvent>
   </ItemDefinitionGroup>
+  <!-- Build speed, every configuration: files compile in parallel (/MP), and the engine's own sources
+       share a precompiled header (Engine\pch.h, force-included so no source names it). pch.cpp
+       builds it; third-party, C and networking sources below opt out. -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ForcedIncludeFiles>pch.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <AdditionalIncludeDirectories>$(ProjectDir)Engine;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Engine\pch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Engine\Objects\CameraManager.cpp" />
     <ClCompile Include="Engine\Objects\Camera.cpp" />
     <ClCompile Include="Engine\Graphics\Graphics.cpp" />
@@ -191,30 +206,68 @@
     <ClCompile Include="Engine\Objects\ObjectManager.cpp" />
     <ClCompile Include="Engine\Graphics\Renderer.cpp" />
     <ClCompile Include="Engine\Utility\InputManager.cpp" />
-    <ClCompile Include="Engine\Networking\Socket.cpp" />
-    <ClCompile Include="Engine\Networking\Crypto.cpp" />
-    <ClCompile Include="Libraries\imgui\backends\imgui_impl_glfw.cpp" />
-    <ClCompile Include="Libraries\imgui\backends\imgui_impl_vulkan.cpp" />
-    <ClCompile Include="Libraries\imgui\imgui.cpp" />
-    <ClCompile Include="Libraries\imgui\imgui_demo.cpp" />
-    <ClCompile Include="Libraries\imgui\imgui_draw.cpp" />
-    <ClCompile Include="Libraries\imgui\imgui_tables.cpp" />
-    <ClCompile Include="Libraries\imgui\imgui_widgets.cpp" />
-    <ClCompile Include="Libraries\imgui\misc\cpp\imgui_stdlib.cpp" />
+    <ClCompile Include="Engine\Networking\Socket.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Engine\Networking\Crypto.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Libraries\imgui\backends\imgui_impl_glfw.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Libraries\imgui\backends\imgui_impl_vulkan.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Libraries\imgui\imgui.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Libraries\imgui\imgui_demo.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Libraries\imgui\imgui_draw.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Libraries\imgui\imgui_tables.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Libraries\imgui\imgui_widgets.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Libraries\imgui\misc\cpp\imgui_stdlib.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
     <ClCompile Include="Engine\Lordi.cpp" />
     <ClCompile Include="Engine\Utility\Settings.cpp" />
     <ClCompile Include="Engine\Utility\Utility.cpp" />
     <ClCompile Include="Engine\Graphics\IMGUI\IMGUIManager.cpp" />
-    <ClCompile Include="Libraries\monocypher\src\monocypher.c" />
+    <ClCompile Include="Libraries\monocypher\src\monocypher.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Engine\Objects\Object.cpp" />
     <ClCompile Include="Engine\Graphics\Models\Texture.cpp" />
     <ClCompile Include="Engine\Graphics\Models\TextureManager.cpp" />
     <ClCompile Include="Engine\Utility\PerformanceManager.cpp" />
+    <ClCompile Include="Engine\Audio\AudioManager.cpp" />
+    <ClCompile Include="Engine\Audio\AudioManagerMac.cpp" />
     <ClCompile Include="Engine\Graphics\DLSS.cpp" />
     <ClCompile Include="Engine\Graphics\GraphicsUpscaling.cpp" />
     <ClCompile Include="Engine\Graphics\GraphicsLighting.cpp" />
-    <ClCompile Include="Libraries\ufbx\ufbx.c" />
+    <ClCompile Include="Libraries\ufbx\ufbx.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
     <ClCompile Include="Engine\Graphics\Models\MeshBuilder.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -248,6 +301,8 @@
     <ClInclude Include="Engine\Graphics\Models\TextureManager.h" />
     <ClInclude Include="Engine\Graphics\IMGUI\IMGUIManager.h" />
     <ClInclude Include="Engine\Utility\PerformanceManager.h" />
+    <ClInclude Include="Engine\Audio\AudioManager.h" />
+    <ClInclude Include="Engine\pch.h" />
     <ClInclude Include="Engine\Graphics\DLSS.h" />
     <ClInclude Include="Engine\Graphics\Lighting.h" />
     <ClInclude Include="Engine\Objects\ObjectShading.h" />

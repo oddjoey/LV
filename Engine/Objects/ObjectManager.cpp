@@ -1,6 +1,7 @@
 #include "ObjectManager.h"
 
 #include "../Graphics/Models/ModelManager.h"
+#include "../Lordi.h"
 
 CLASS_SINGLETON_SOURCE(ObjectManager)
 
@@ -205,7 +206,7 @@ std::optional<RaycastHit> ObjectManager::Raycast(const glm::vec3& origin, const 
 	};
 	std::vector<Candidate> candidates;
 
-	auto modelManager = ModelManager::Get();
+	auto modelManager = Lordi::Get()->GetModelManager();
 	std::optional<RaycastHit> closest;
 
 	for (const auto& object : m_objects)

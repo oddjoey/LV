@@ -1,4 +1,5 @@
 #include "ModelManager.h"
+#include "../../Lordi.h"
 
 CLASS_SINGLETON_SOURCE(ModelManager)
 
@@ -28,7 +29,7 @@ pModel ModelManager::CreateModel(const Model& modelInfo)
 void ModelManager::CreateModels()
 {
 	LOG_INFO("Creating models...");
-	auto graphics = Graphics::Get();
+	auto graphics = Lordi::Get()->GetGraphics();
 
 	std::vector<Vertex> vertexData = {};
 	std::vector<uint32_t> indexData = {};
@@ -100,7 +101,7 @@ std::vector<std::string> ModelManager::GetModelNames() const
 }
 uint32_t ModelManager::CreateDynamicModel(const std::string& name, std::vector<Vertex> vertices, std::vector<uint32_t> indices)
 {
-	auto graphics = Graphics::Get();
+	auto graphics = Lordi::Get()->GetGraphics();
 	DynamicBuffers buffers;
 	const vk::DeviceSize vertexBytes = (std::max<size_t>)(vertices.size(), 1) * sizeof(Vertex);
 	const vk::DeviceSize indexBytes = (std::max<size_t>)(indices.size(), 1) * sizeof(uint32_t);
@@ -183,7 +184,7 @@ const ModelManager::DynamicBuffers* ModelManager::DynamicOf(uint32_t index) cons
 
 void ModelManager::FreeBuffers(const DynamicBuffers& buffers)
 {
-	auto& device = Graphics::Get()->m_logicalDevice;
+	auto& device = Lordi::Get()->GetGraphics()->m_logicalDevice;
 	device.destroyBuffer(buffers.vertexBuffer, nullptr);
 	device.freeMemory(buffers.vertexMemory, nullptr);
 	device.destroyBuffer(buffers.indexBuffer, nullptr);

@@ -1,4 +1,5 @@
 #include "IMGUIManager.h"
+#include "../../Lordi.h"
 
 CLASS_SINGLETON_SOURCE(IMGUIManager)
 
@@ -13,12 +14,12 @@ void IMGUIManager::CheckVKResult(VkResult err)
 
 IMGUIManager::IMGUIManager()
 {
-	m_graphics = Graphics::Get();
-	m_cameraManager = CameraManager::Get();
-	m_objectManager = ObjectManager::Get();
-	m_modelManager = ModelManager::Get();
-	m_textureManager = TextureManager::Get();
-	m_performanceManager = PerformanceManager::Get();
+	m_graphics = Lordi::Get()->GetGraphics();
+	m_cameraManager = Lordi::Get()->GetCameraManager();
+	m_objectManager = Lordi::Get()->GetObjectManager();
+	m_modelManager = Lordi::Get()->GetModelManager();
+	m_textureManager = Lordi::Get()->GetTextureManager();
+	m_performanceManager = Lordi::Get()->GetPerformanceManager();
 
 	CreateDescriptorPool();
 

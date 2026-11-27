@@ -11,10 +11,13 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+// Engine systems are reached through Lordi (Lordi::Get()->GetRenderer() and so on), so their own
+// Get is private and only Lordi, which hands them out, may call it.
 #define CLASS_SINGLETON_HEADER(type)								\
+		friend class Lordi;											\
 		static std::shared_ptr<type> s_instance;					\
-	public:															\
-		static std::shared_ptr<type> Get();
+		static std::shared_ptr<type> Get();							\
+	public:
 
 #define CLASS_SINGLETON_SOURCE(type)								\
 		std::shared_ptr<type> type::s_instance = nullptr;			\

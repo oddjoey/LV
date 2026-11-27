@@ -65,15 +65,19 @@ void Lordi::MainLoop()
 	vkDeviceWaitIdle(m_graphics->m_logicalDevice);
 }
 
-std::shared_ptr<Graphics> Lordi::GetGraphics() const
-{
-	return m_graphics;
-}
-
-std::shared_ptr<Settings> Lordi::GetSettings() const
-{
-	return Settings::Get();
-}
+// These go to each system's own Get rather than the members above, so a system asked for before
+// InitializeSystems reaches it (the systems' constructors ask for each other) is still created.
+std::shared_ptr<Graphics> Lordi::GetGraphics() const { return Graphics::Get(); }
+std::shared_ptr<Settings> Lordi::GetSettings() const { return Settings::Get(); }
+std::shared_ptr<Renderer> Lordi::GetRenderer() const { return Renderer::Get(); }
+std::shared_ptr<ModelManager> Lordi::GetModelManager() const { return ModelManager::Get(); }
+std::shared_ptr<TextureManager> Lordi::GetTextureManager() const { return TextureManager::Get(); }
+std::shared_ptr<ObjectManager> Lordi::GetObjectManager() const { return ObjectManager::Get(); }
+std::shared_ptr<CameraManager> Lordi::GetCameraManager() const { return CameraManager::Get(); }
+std::shared_ptr<IMGUIManager> Lordi::GetIMGUIManager() const { return IMGUIManager::Get(); }
+std::shared_ptr<InputManager> Lordi::GetInputManager() const { return InputManager::Get(); }
+std::shared_ptr<PerformanceManager> Lordi::GetPerformanceManager() const { return PerformanceManager::Get(); }
+std::shared_ptr<AudioManager> Lordi::GetAudioManager() const { return AudioManager::Get(); }
 
 void Lordi::SetGame(const std::shared_ptr<Game>& game)
 {

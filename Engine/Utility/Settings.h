@@ -106,7 +106,6 @@ struct GraphicsSettings
 
 class Settings
 {
-	friend class Lordi;
 	CLASS_SINGLETON_HEADER(Settings)
 public:
 	~Settings();

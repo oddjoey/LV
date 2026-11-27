@@ -1,10 +1,11 @@
 #include "TextureManager.h"
+#include "../../Lordi.h"
 
 CLASS_SINGLETON_SOURCE(TextureManager)
 
 TextureManager::TextureManager()
 {
-	m_graphics = Graphics::Get();
+	m_graphics = Lordi::Get()->GetGraphics();
 }
 
 TextureManager::~TextureManager()

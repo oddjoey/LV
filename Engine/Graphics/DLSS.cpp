@@ -1,3 +1,6 @@
+// Lordi (through Graphics.h) first: it sets Vulkan's Win32 platform define, which has to come
+// before DLSS.h includes vulkan.h.
+#include "../Lordi.h"
 #include "DLSS.h"
 
 // NVIDIA's NGX is Windows (and Linux) only: elsewhere (macOS) DLSS is never available, and the
@@ -39,7 +42,7 @@ namespace
 
 			// nvngx_dlss.dll is copied next to the executable when it's built; it can also come
 			// straight from the SDK in Lordi's Libraries folder.
-			auto engineRoot = std::filesystem::current_path(error) / Settings::Get()->GetGraphicsSettings().sEngineRoot;
+			auto engineRoot = std::filesystem::current_path(error) / Lordi::Get()->GetSettings()->GetGraphicsSettings().sEngineRoot;
 			built.dllFolders.push_back((engineRoot / "Libraries" / "DLSS" / "lib" / "Windows_x86_64" / "rel").lexically_normal().wstring());
 			for (const auto& folder : built.dllFolders)
 				built.dllFolderPointers.push_back(folder.c_str());

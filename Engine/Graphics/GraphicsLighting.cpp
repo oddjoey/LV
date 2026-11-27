@@ -1,6 +1,7 @@
 #include "Graphics.h"
 
 #include "Lighting.h"
+#include "../Lordi.h"
 
 // Scene lighting resources, sun shadow maps and the video options that can change at runtime.
 
@@ -446,11 +447,11 @@ void Graphics::CleanupSceneResources()
 
 void Graphics::SetVSync(VSyncOptions vsync)
 {
-	auto settings = Settings::Get()->GetGraphicsSettings();
+	auto settings = Lordi::Get()->GetSettings()->GetGraphicsSettings();
 	if (settings.eVSync == vsync)
 		return;
 	settings.eVSync = vsync;
-	Settings::Get()->SetGraphicsSettings(settings);
+	Lordi::Get()->GetSettings()->SetGraphicsSettings(settings);
 	m_framebufferResized = true;
 }
 

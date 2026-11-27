@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "../Lordi.h"
 
 CLASS_SINGLETON_SOURCE(Renderer)
 
@@ -765,13 +766,13 @@ Renderer::Renderer()
 {
 	LOG_INFO("Initalizing graphics...");
 
-	m_graphics = Graphics::Get();
-	m_textureManager = TextureManager::Get();
-	m_modelManger = ModelManager::Get();
-	m_objectManager = ObjectManager::Get();
-	m_cameraManager = CameraManager::Get();
-	m_imguiManager = IMGUIManager::Get();
-	m_performanceManager = PerformanceManager::Get();
+	m_graphics = Lordi::Get()->GetGraphics();
+	m_textureManager = Lordi::Get()->GetTextureManager();
+	m_modelManger = Lordi::Get()->GetModelManager();
+	m_objectManager = Lordi::Get()->GetObjectManager();
+	m_cameraManager = Lordi::Get()->GetCameraManager();
+	m_imguiManager = Lordi::Get()->GetIMGUIManager();
+	m_performanceManager = Lordi::Get()->GetPerformanceManager();
 
 	auto textureDescriptors = m_textureManager->CreateTextures();
 	m_modelManger->CreateModels();
