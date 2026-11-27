@@ -55,6 +55,8 @@ public:
 	Model(const std::string& modelName, const std::string& modelPath, const ModelImportOptions& options);
 	// Wraps geometry built in code (see MeshBuilder), used as-is.
 	Model(const std::string& modelName, const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices);
+	// The same, the geometry taken rather than copied.
+	Model(const std::string& modelName, std::vector<Vertex>&& vertices, std::vector<uint32_t>&& indices);
 	~Model();
 	const std::vector<Vertex>& GetVertices() const;
 	const std::vector<uint32_t>& GetIndices() const;

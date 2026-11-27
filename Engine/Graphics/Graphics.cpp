@@ -1,4 +1,5 @@
 #include "Graphics.h"
+#include "Models/ModelManager.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -2085,6 +2086,7 @@ void Graphics::CleanupVulkan()
 		m_logicalDevice.freeMemory(pending.memory, nullptr);
 	}
 	m_pendingUploads.clear();
+	ModelManager::Get()->DestroyDynamicModels();
 
 	for (const auto& buffer : m_manageBuffers)
 		m_logicalDevice.destroyBuffer(buffer, nullptr);

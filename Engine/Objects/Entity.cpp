@@ -9,9 +9,28 @@ Entity::~Entity()
 {
 }
 
+Entity::Entity(const Entity& other)
+	: m_position(other.m_position), m_rotation(other.m_rotation), m_angles(other.m_angles), m_scale(other.m_scale)
+{
+}
+
+Entity& Entity::operator=(const Entity& other)
+{
+	m_position = other.m_position;
+	m_rotation = other.m_rotation;
+	m_angles = other.m_angles;
+	m_scale = other.m_scale;
+	m_matrixValid = false;
+	Changed();
+	return *this;
+}
+
 Entity* Entity::SetPosition(const glm::vec3& newPosition)
 {
+	if (newPosition == m_position)
+		return this;
 	m_position = newPosition;
+	Changed();
 	return this;
 }
 
@@ -27,6 +46,7 @@ Entity* Entity::SetRotation(const glm::quat& newRotation)
 		return this;
 	m_rotation = newRotation;
 	m_angles = glm::eulerAngles(newRotation);
+	Changed();
 	return this;
 }
 
@@ -37,7 +57,10 @@ glm::quat Entity::GetRotation() const
 
 Entity* Entity::SetScale(const glm::vec3& scale)
 {
+	if (scale == m_scale)
+		return this;
 	m_scale = scale;
+	Changed();
 	return this;
 }
 
@@ -50,6 +73,7 @@ Entity* Entity::SetAngle(const glm::vec3& angle)
 {
 	m_angles = angle;
 	m_rotation = glm::quat(glm::radians(angle));
+	Changed();
 	return this;
 }
 

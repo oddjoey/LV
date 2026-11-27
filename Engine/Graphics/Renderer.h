@@ -82,6 +82,19 @@ private:
 
 	// Motion vectors: where everything was last frame
 	std::vector<PreviousModel>					m_previousModels = {};
+	// What's worked out for each instance slot, kept while its object's revision is the same; and which revision each
+	// frame in flight's instance buffer holds there (and whether written still: with no motion to report).
+	static constexpr size_t MAX_INSTANCE_BUFFERS = 4;
+	struct SlotCache
+	{
+		uint64_t revision = 0;
+		glm::mat4 matrix = glm::mat4(1.f);
+		glm::vec3 center = {};
+		float radius = 0.f;
+		std::array<uint64_t, MAX_INSTANCE_BUFFERS> written = {};
+		std::array<bool, MAX_INSTANCE_BUFFERS> writtenStill = {};
+	};
+	std::vector<SlotCache>						m_slotCache = {};
 	glm::mat4									m_previousViewProj = glm::mat4(1.f);
 	uint64_t									m_frameNumber = 0;
 	uint32_t									m_jitterIndex = 0;

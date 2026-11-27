@@ -48,6 +48,7 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 	glm::vec2 jitterClip = jitter * 2.f / glm::vec2(static_cast<float>(renderExtent.width), static_cast<float>(renderExtent.height));
 	bool resetHistory = m_resetHistory || m_graphics->m_upscaleHistoryLost;
 	m_frameNumber++;
+	m_modelManger->CollectReleased();
 
 	// Everything drawn this frame gets its matrices up front: the shadow and main passes share them.
 	// opaque holds every solid object (shadow casters can be out of view); the main pass draws only
@@ -78,6 +79,8 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 		glm::vec3 cameraPosition = camera->GetPosition();
 		if (m_previousModels.size() < MAX_OBJECTS)
 			m_previousModels.resize(MAX_OBJECTS);
+		if (m_slotCache.size() < MAX_OBJECTS)
+			m_slotCache.resize(MAX_OBJECTS);
 		Frustum cameraView(viewProj);
 
 		for (auto& objectList : m_objectManager->GetObjectsByModel())
@@ -92,33 +95,56 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 			for (auto& object : objectList.second)
 			{
 				auto objectIndex = object->GetIndex();
-				if (!object->IsVisible() || objectIndex == 0 || objectIndex > MAX_OBJECTS)
+				if (!object->IsVisible() || object->IsMerged() || objectIndex == 0 || objectIndex > MAX_OBJECTS)
 					continue;
 
-				// Its slot in the instance buffer, filled here and copied in whole: the buffer is
-				// write-combined memory, slow to read back.
-				InstanceData instance;
-				instance.model = object->GetModelMatrix();
-				// Something that wasn't drawn last frame has no motion to report.
-				auto& previous = m_previousModels[objectIndex - 1];
-				bool moved = previous.frame + 1 != m_frameNumber || previous.matrix != instance.model;
-				instance.previousModel = !resetHistory && previous.frame + 1 == m_frameNumber ? previous.matrix : instance.model;
-				previous = { instance.model, m_frameNumber };
-				instance.tint = object->GetTint();
-				instance.emissive = object->GetEmissive();
-				instance.textureIndex = object->GetTextureIndex();
-				instance.shading = static_cast<uint32_t>(object->GetShading());
-				instance.flags = object->IsInFront() ? INSTANCE_IN_FRONT : 0u;
-				uint32_t slot = objectIndex - 1;
-				memcpy(instances + slot, &instance, sizeof(instance));
+				// What's worked out for its slot is kept while the object's unchanged (its revision the same): most
+				// things don't move or change from one frame to the next.
+				const uint32_t slot = objectIndex - 1;
+				SlotCache& cache = m_slotCache[slot];
+				const uint64_t revision = object->GetRevision();
+				auto& previous = m_previousModels[slot];
+				const bool drawnLast = previous.frame + 1 == m_frameNumber;
+				const bool same = cache.revision == revision;
+				bool moved = !drawnLast;
+				if (!same)
+				{
+					const glm::mat4& matrix = object->GetModelMatrix();
+					moved = moved || previous.matrix != matrix;
+					glm::vec3 scale = object->GetScale();
+					float scaleMax = (std::max)({ std::abs(scale.x), std::abs(scale.y), std::abs(scale.z) });
+					cache.revision = revision;
+					cache.matrix = matrix;
+					cache.center = glm::vec3(matrix * glm::vec4(localCenter, 1.f));
+					cache.radius = localRadius * scaleMax;
+				}
+				// Something that wasn't drawn last frame, or hasn't changed since, has no motion to report.
+				const bool still = same || !drawnLast || resetHistory;
+				// Its slot in the instance buffer, filled here and copied in whole (the buffer is write-combined memory, slow
+				// to read back); and only when this frame's buffer doesn't hold it already, as it is.
+				const size_t buffer = frame % MAX_INSTANCE_BUFFERS;
+				if (cache.written[buffer] != revision || !cache.writtenStill[buffer] || !still)
+				{
+					InstanceData instance;
+					instance.model = cache.matrix;
+					instance.previousModel = still ? cache.matrix : previous.matrix;
+					instance.tint = object->GetTint();
+					instance.emissive = object->GetEmissive();
+					instance.textureIndex = object->GetTextureIndex();
+					instance.shading = static_cast<uint32_t>(object->GetShading());
+					instance.flags = object->IsInFront() ? INSTANCE_IN_FRONT : 0u;
+					memcpy(instances + slot, &instance, sizeof(instance));
+					cache.written[buffer] = revision;
+					cache.writtenStill[buffer] = still;
+				}
+				if (!same)
+					previous.matrix = cache.matrix;
+				previous.frame = m_frameNumber;
 
-				glm::vec3 scale = object->GetScale();
-				float scaleMax = (std::max)({ std::abs(scale.x), std::abs(scale.y), std::abs(scale.z) });
-				glm::vec3 center = glm::vec3(instance.model * glm::vec4(localCenter, 1.f));
 				glm::vec3 offset = object->GetPosition() - cameraPosition;
-				DrawItem item = { object.get(), modelIndex, slot, glm::dot(offset, offset), center, localRadius * scaleMax, instance.model };
+				DrawItem item = { object.get(), modelIndex, slot, glm::dot(offset, offset), cache.center, cache.radius, cache.matrix };
 				bool inView = cameraView.Contains(item.center, item.radius);
-				if (object->IsTransparent())
+				if (object->IsTransparent() && !object->IsShadowOnly())
 				{
 					if (inView)
 						transparent.push_back(item);
@@ -128,7 +154,8 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 					opaque.push_back(item);
 					if (moved && object->CastsShadows() && object->CastsLampShadows())
 						movedCasters.push_back(glm::vec4(item.center, item.radius));
-					if (inView)
+					// (One that only casts a shadow is in the shadow maps, not the view.)
+					if (inView && !object->IsShadowOnly())
 						visibleOpaque.push_back(&opaque.back());
 				}
 			}
@@ -436,6 +463,18 @@ void Renderer::DrawInstanced(vk::CommandBuffer& commandBuffer, const std::vector
 		uint32_t firstInstance = m_drawCursor;
 		for (size_t i = first; i < end; i++)
 			list[m_drawCursor++] = items[i]->slot;
+		// A model made while the game runs is in buffers of its own: drawn from those, then back to the shared ones.
+		if (const auto* dynamic = m_modelManger->DynamicOf(modelIndex))
+		{
+			vk::DeviceSize start = 0;
+			commandBuffer.bindVertexBuffers(0, 1, &dynamic->vertexBuffer, &start);
+			commandBuffer.bindIndexBuffer(dynamic->indexBuffer, 0, vk::IndexType::eUint32);
+			commandBuffer.drawIndexed(m_modelManger->m_indicesCounts[modelIndex - 1], count, 0, 0, firstInstance);
+			commandBuffer.bindVertexBuffers(0, 1, &m_modelManger->m_vertexBuffer, &start);
+			commandBuffer.bindIndexBuffer(m_modelManger->m_indexBuffer, 0, vk::IndexType::eUint32);
+			first = end;
+			continue;
+		}
 		commandBuffer.drawIndexed(m_modelManger->m_indicesCounts[modelIndex - 1], count, m_modelManger->m_indicesOffsets[modelIndex - 1],
 			static_cast<uint32_t>(m_modelManger->m_verticesOffsets[modelIndex - 1]), firstInstance);
 		first = end;
