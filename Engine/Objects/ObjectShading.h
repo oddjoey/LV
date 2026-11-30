@@ -14,5 +14,7 @@ enum class ObjectShading : uint32_t
 	// Light scattered in the air, e.g. a lamp's beam: its tint's colour, glowing, see-through by the tint's alpha
 	// times its vertex colour's red (1 where it's thickest, 0 where it's gone), and fading out where its surface
 	// is seen edge-on and close to the camera, so it has no hard edges. Drawn with the transparent objects.
-	BEAM = 4
+	BEAM = 4,
+	// Lit like LIT, but with no sun highlight: a rough surface that never shines, e.g. asphalt.
+	MATTE = 5
 };

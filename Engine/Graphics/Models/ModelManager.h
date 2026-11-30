@@ -15,6 +15,8 @@ public:
 	~ModelManager();
 	void AddModel(const pModel& model);
 	pModel CreateModel(const Model& modelInfo);
+	// The same, the model's vertices and indices moved in rather than copied.
+	pModel CreateModel(Model&& modelInfo);
 	void CreateModels();
 	uint32_t GetModelIndex(const std::string& modelName);
 	uint32_t GetModelCount() const;

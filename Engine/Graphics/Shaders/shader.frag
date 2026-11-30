@@ -33,6 +33,7 @@ const uint SHADING_UNLIT = 1u;
 const uint SHADING_SKY = 2u;
 const uint SHADING_CUTOUT = 3u;    // lit, cut out by the texture's alpha
 const uint SHADING_BEAM = 4u;      // light scattered in the air: soft-edged glow (see ObjectShading.h)
+const uint SHADING_MATTE = 5u;     // lit, with no sun highlight (asphalt)
 
 // Narkowicz's ACES fit: keeps bright sunlight from clipping to flat white.
 vec3 Tonemap(vec3 color) {
@@ -203,7 +204,7 @@ vec4 Shade() {
     vec3 toCamera = scene.cameraPosition.xyz - position;
     float cameraDistance = length(toCamera);
     vec3 halfway = normalize(sunDirection + toCamera / max(cameraDistance, 1e-4));
-    float specular = pow(max(dot(normal, halfway), 0.0), 48.0) * 0.12 * shadow * step(0.0, sunFacing);
+    float specular = shading == SHADING_MATTE ? 0.0 : pow(max(dot(normal, halfway), 0.0), 48.0) * 0.12 * shadow * step(0.0, sunFacing);
 
     vec3 lit = albedo * (ambient + sun + lamps) + scene.sunColor.rgb * specular + albedo * emissive;
 

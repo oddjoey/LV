@@ -41,6 +41,9 @@ public:
 	// Cone along local Y with its base centred on base, e.g. a conifer or a traffic cone.
 	MeshBuilder& AddCone(const glm::vec3& base, const float& radius, const float& height, const int& segments = 12);
 
+	// Vertices and triangles made elsewhere (a heightfield, say), as they are: no transform, colour or UV scale.
+	MeshBuilder& AddMesh(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices);
+
 	// One flat triangle, facing the side from which a, b, c run counter-clockwise. UVs are planar.
 	MeshBuilder& AddFlatTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
 

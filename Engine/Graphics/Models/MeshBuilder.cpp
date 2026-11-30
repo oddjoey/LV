@@ -314,3 +314,13 @@ MeshBuilder& MeshBuilder::AddFlatTriangle(const glm::vec3& a, const glm::vec3& b
 	AddTriangle(a, b, c, uv(a), uv(b), uv(c), normal);
 	return *this;
 }
+
+MeshBuilder& MeshBuilder::AddMesh(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices)
+{
+	const uint32_t base = static_cast<uint32_t>(m_vertices.size());
+	m_vertices.insert(m_vertices.end(), vertices.begin(), vertices.end());
+	m_indices.reserve(m_indices.size() + indices.size());
+	for (uint32_t index : indices)
+		m_indices.push_back(base + index);
+	return *this;
+}

@@ -190,3 +190,10 @@ void ModelManager::FreeBuffers(const DynamicBuffers& buffers)
 	device.destroyBuffer(buffers.indexBuffer, nullptr);
 	device.freeMemory(buffers.indexMemory, nullptr);
 }
+
+pModel ModelManager::CreateModel(Model&& modelInfo)
+{
+	auto model = std::make_shared<Model>(std::move(modelInfo));
+	AddModel(model);
+	return model;
+}

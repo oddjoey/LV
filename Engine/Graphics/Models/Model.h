@@ -58,6 +58,10 @@ public:
 	// The same, the geometry taken rather than copied.
 	Model(const std::string& modelName, std::vector<Vertex>&& vertices, std::vector<uint32_t>&& indices);
 	~Model();
+	Model(const Model&) = default;
+	Model(Model&&) noexcept = default;
+	Model& operator=(const Model&) = default;
+	Model& operator=(Model&&) noexcept = default;
 	const std::vector<Vertex>& GetVertices() const;
 	const std::vector<uint32_t>& GetIndices() const;
 	const uint32_t GetIndex() const;
