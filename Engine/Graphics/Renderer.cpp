@@ -1,4 +1,4 @@
-#include "Renderer.h"
+﻿#include "Renderer.h"
 #include "../Lordi.h"
 
 CLASS_SINGLETON_SOURCE(Renderer)
@@ -26,6 +26,10 @@ bool Renderer::Frustum::Contains(const glm::vec3& center, float radius) const
 
 vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 {
+	// (Instance batches made, moved or dropped since last frame: their buffer's rebuilt, before this frame's recorded.)
+	if (m_batchesDirty)
+		UploadInstanceBatches();
+
 	auto commandBuffer = m_graphics->m_commandBuffers[m_graphics->m_frameInFlightIndex];
 	commandBuffer.reset();
 
@@ -60,6 +64,7 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 	std::vector<DrawItem> transparent;
 	std::vector<const DrawItem*> visibleTransparent;	// the same, furthest first
 	std::vector<glm::vec4> movedCasters;	// shadow casters that moved since last frame: centre and radius
+	std::vector<const InstanceBatch*> visibleBatches;	// the instance batches in front of the camera
 	opaque.reserve(MAX_OBJECTS);
 	visibleOpaque.reserve(MAX_OBJECTS);
 	// Every pass this frame lists the objects it draws in the draw list, from the start.
@@ -133,7 +138,7 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 					instance.emissive = object->GetEmissive();
 					instance.textureIndex = object->GetTextureIndex();
 					instance.shading = static_cast<uint32_t>(object->GetShading());
-					instance.flags = object->IsInFront() ? INSTANCE_IN_FRONT : 0u;
+					instance.flags = (object->IsInFront() ? INSTANCE_IN_FRONT : 0u) | (object->ReceivesSunShadows() ? 0u : INSTANCE_NO_SUN_SHADOW);
 					memcpy(instances + slot, &instance, sizeof(instance));
 					cache.written[buffer] = revision;
 					cache.writtenStill[buffer] = still;
@@ -164,6 +169,9 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 		std::sort(transparent.begin(), transparent.end(), [](const DrawItem& a, const DrawItem& b) { return a.distance > b.distance; });
 		for (const auto& item : transparent)
 			visibleTransparent.push_back(&item);
+		for (const auto& batch : m_batches)
+			if (batch.alive && batch.visible && cameraView.Contains(batch.localCenter + batch.offset, batch.radius))
+				visibleBatches.push_back(&batch);
 
 		WriteSceneUniforms(*camera, aspect, scene);
 		scene.previousViewProj = m_previousViewProj;
@@ -171,7 +179,7 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 		scene.proj = jitteredProjection;
 		// Textures sharp enough for the window's size, not the smaller render size (NVIDIA's advice).
 		float lodBias = upscaling ? std::log2(static_cast<float>(renderExtent.width) / static_cast<float>(extent.width)) - 1.f : 0.f;
-		scene.renderParams = glm::vec4(jitterClip, lodBias, 0.f);
+		scene.renderParams = glm::vec4(jitterClip, lodBias, m_lighting.celShading ? 1.f : 0.f);
 		memcpy(m_graphics->m_sceneUniformBuffersMapped[frame], &scene, sizeof(scene));
 		m_previousViewProj = viewProj;
 	}
@@ -190,10 +198,17 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 			shadowCasters.push_back(&item);
 	std::vector<const DrawItem*> casters;
 	casters.reserve(opaque.size());
+	std::vector<const InstanceBatch*> batchCasters;
 	auto shadowPass = [&](const vk::Framebuffer& framebuffer, uint32_t resolution, const glm::mat4& lightViewProj,
 		const glm::vec3* lampPosition, float reach, float minRadius, uint64_t* cachedHash) {
 		Frustum lightView(lightViewProj);
 		casters.clear();
+		// (Instance batches are the scenery outside: in the sun's maps only, not the lamps'.)
+		batchCasters.clear();
+		if (!lampPosition)
+			for (const auto& batch : m_batches)
+				if (batch.alive && batch.visible && batch.castsShadows && lightView.Contains(batch.localCenter + batch.offset, batch.radius))
+					batchCasters.push_back(&batch);
 		for (const auto* item : shadowCasters)
 		{
 			if (item->radius < minRadius)
@@ -233,6 +248,12 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 				mix(identity, sizeof(identity));
 				mix(&item->model, sizeof(item->model));
 			}
+			for (const auto* batch : batchCasters)
+			{
+				uint64_t identity[2] = { reinterpret_cast<uint64_t>(batch), batch->first };
+				mix(identity, sizeof(identity));
+				mix(&batch->offset, sizeof(float) * 2);
+			}
 			if (hash == *cachedHash)
 				return;
 			*cachedHash = hash;
@@ -258,6 +279,7 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 			&m_graphics->m_instanceDescriptorSets[frame], 0, nullptr);
 		commandBuffer.pushConstants(m_graphics->m_shadowPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, sizeof(glm::mat4), &lightViewProj);
 		DrawInstanced(commandBuffer, casters);
+		DrawBatches(commandBuffer, batchCasters, m_graphics->m_shadowPipelineLayout, false);
 		commandBuffer.endRenderPass();
 	};
 
@@ -271,7 +293,7 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 		for (int cascade = 0; cascade < SHADOW_CASCADES; cascade++)
 		{
 			// In the coarse cascade, a part smaller than a couple of shadow texels casts nothing visible.
-			float texel = cascade == 0 ? scene.shadowParams.x : scene.shadowParams.y;
+			float texel = scene.cascadeTexels[cascade];
 			shadowPass(m_graphics->m_shadowFramebuffers[cascade], m_graphics->m_shadowResolution, scene.lightViewProj[cascade], nullptr, 0.f,
 				cascade == 0 ? 0.f : texel, &m_cascadeShadowHashes[cascade]);
 		}
@@ -366,6 +388,8 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 		commandBuffer.bindVertexBuffers(0, 1, &m_modelManger->m_vertexBuffer, &vertexOffset);
 		commandBuffer.bindIndexBuffer(m_modelManger->m_indexBuffer, 0, vk::IndexType::eUint32);
 		DrawList(commandBuffer, visibleOpaque, m_graphics->m_upscalePipeline);
+		DrawBatches(commandBuffer, visibleBatches, m_graphics->m_pipelineLayout, false);
+		DrawOutlines(commandBuffer, visibleOpaque, visibleBatches, m_graphics->m_upscaleOutlinePipeline);
 		DrawList(commandBuffer, visibleTransparent, m_graphics->m_upscaleTransparentPipeline);
 		commandBuffer.endRenderPass();
 
@@ -421,6 +445,8 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 
 	// Solid things first; glass blends over them, furthest first.
 	DrawList(commandBuffer, visibleOpaque, m_graphics->m_pipelineGraphics);
+	DrawBatches(commandBuffer, visibleBatches, m_graphics->m_pipelineLayout, false);
+	DrawOutlines(commandBuffer, visibleOpaque, visibleBatches, m_graphics->m_pipelineOutline);
 	DrawList(commandBuffer, visibleTransparent, m_graphics->m_pipelineTransparent);
 
 	return commandBuffer;
@@ -445,7 +471,42 @@ void Renderer::DrawList(vk::CommandBuffer& commandBuffer, const std::vector<cons
 	DrawInstanced(commandBuffer, items);
 }
 
-void Renderer::DrawInstanced(vk::CommandBuffer& commandBuffer, const std::vector<const DrawItem*>& items)
+void Renderer::DrawOutlines(vk::CommandBuffer& commandBuffer, const std::vector<const DrawItem*>& items, const std::vector<const InstanceBatch*>& batches,
+	const vk::Pipeline& pipeline)
+{
+	if (!m_lighting.celShading)
+		return;
+	std::vector<const DrawItem*> outlined;
+	outlined.reserve(items.size());
+	for (const auto* item : items)
+	{
+		ObjectShading shading = item->object->GetShading();
+		if ((shading == ObjectShading::LIT || shading == ObjectShading::MATTE) && item->object->IsOutlined())
+			outlined.push_back(item);
+	}
+	std::vector<const InstanceBatch*> outlinedBatches;
+	for (const auto* batch : batches)
+		if (batch->outlined && (batch->shading == ObjectShading::LIT || batch->shading == ObjectShading::MATTE))
+			outlinedBatches.push_back(batch);
+	if (outlined.empty() && outlinedBatches.empty())
+		return;
+
+	auto frame = m_graphics->m_frameInFlightIndex;
+	std::array<vk::DescriptorSet, 3> descriptorSets = {
+		m_graphics->m_instanceDescriptorSets[frame],
+		m_graphics->m_samplerDescriptorSet,
+		m_graphics->m_sceneDescriptorSets[frame]
+	};
+	commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
+	commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, m_graphics->m_pipelineLayout, 0,
+		static_cast<uint32_t>(descriptorSets.size()), descriptorSets.data(), 0, nullptr);
+	vk::DeviceSize start = 0;
+	commandBuffer.bindVertexBuffers(1, 1, &m_modelManger->m_outlineNormalBuffer, &start);
+	DrawInstanced(commandBuffer, outlined, true);
+	DrawBatches(commandBuffer, outlinedBatches, m_graphics->m_pipelineLayout, true);
+}
+
+void Renderer::DrawInstanced(vk::CommandBuffer& commandBuffer, const std::vector<const DrawItem*>& items, bool outline)
 {
 	// Each run of the same model is one draw, an instance per object: its slots go in the draw list,
 	// and the draw's first instance says where they start.
@@ -469,9 +530,13 @@ void Renderer::DrawInstanced(vk::CommandBuffer& commandBuffer, const std::vector
 		{
 			vk::DeviceSize start = 0;
 			commandBuffer.bindVertexBuffers(0, 1, &dynamic->vertexBuffer, &start);
+			if (outline)
+				commandBuffer.bindVertexBuffers(1, 1, &dynamic->outlineBuffer, &start);
 			commandBuffer.bindIndexBuffer(dynamic->indexBuffer, 0, vk::IndexType::eUint32);
 			commandBuffer.drawIndexed(m_modelManger->m_indicesCounts[modelIndex - 1], count, 0, 0, firstInstance);
 			commandBuffer.bindVertexBuffers(0, 1, &m_modelManger->m_vertexBuffer, &start);
+			if (outline)
+				commandBuffer.bindVertexBuffers(1, 1, &m_modelManger->m_outlineNormalBuffer, &start);
 			commandBuffer.bindIndexBuffer(m_modelManger->m_indexBuffer, 0, vk::IndexType::eUint32);
 			first = end;
 			continue;
@@ -582,11 +647,12 @@ glm::mat4 Renderer::CascadeMatrix(const glm::vec3& cameraPosition, const glm::ve
 	radius = std::ceil(radius * 8.f) / 8.f;
 
 	glm::vec3 center = cameraPosition + forward * centerDistance;
-	glm::vec3 towardSun = glm::normalize(m_lighting.sunDirection);
+	glm::vec3 towardSun = glm::normalize(glm::length(m_lighting.shadowDirection) > 0.f ? m_lighting.shadowDirection : m_lighting.sunDirection);
 	glm::vec3 up = std::abs(towardSun.y) > 0.99f ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
 
-	// Back far enough towards the sun to catch roofs and trees outside the sphere that shade it.
-	float pullBack = radius + 80.f;
+	// Back far enough towards the sun to catch what's outside the sphere that shades it: roofs and trees, and on a
+	// mountainside with the sun low, the slope and the forest well up it.
+	float pullBack = radius + 300.f;
 	glm::mat4 view = glm::lookAt(center + towardSun * pullBack, center, up);
 	glm::mat4 projection = glm::ortho(-radius, radius, -radius, radius, 0.f, pullBack + radius);
 
@@ -610,17 +676,20 @@ void Renderer::WriteSceneUniforms(const Camera& camera, float aspect, SceneUnifo
 	bool shadows = ShadowsActive();
 	uint32_t resolution = (std::max)(m_graphics->m_shadowResolution, 1u);
 	float distance = (std::max)(m_shadowSettings.distance, 5.f);
-	// Fine detail close up (engine parts on the bench), coarse out to the shadow distance.
-	float splits[SHADOW_CASCADES] = { std::clamp(distance * 0.15f, 3.f, 7.f), distance };
+	// Fine detail close up (engine parts on the bench), then out to the shadow distance, then a coarse one well beyond
+	// it (trees and buildings across a valley), fading out toward its edge.
+	constexpr float FAR_SHADOW_MIN = 160.f, FAR_SHADOW_TIMES = 3.f;
+	float splits[SHADOW_CASCADES] = { std::clamp(distance * 0.15f, 3.f, 7.f), distance, (std::max)(distance * FAR_SHADOW_TIMES, FAR_SHADOW_MIN) };
 	float texelSizes[SHADOW_CASCADES] = {};
 	for (int cascade = 0; cascade < SHADOW_CASCADES; cascade++)
 		scene.lightViewProj[cascade] = CascadeMatrix(cameraPosition, forward, tanHalfFov, aspect, splits[cascade], resolution, texelSizes[cascade]);
 
 	scene.shadowParams = { texelSizes[0], texelSizes[1], shadows ? 1.f : 0.f, 1.f / static_cast<float>(resolution) };
+	scene.cascadeTexels = { texelSizes[0], texelSizes[1], texelSizes[2], splits[SHADOW_CASCADES - 1] };
 	scene.cameraPosition = glm::vec4(cameraPosition, m_lighting.exposure);
-	scene.sunDirection = glm::vec4(glm::normalize(m_lighting.sunDirection), 0.f);
-	scene.sunColor = glm::vec4(m_lighting.sunColor, 0.f);
-	scene.skyZenith = glm::vec4(m_lighting.skyZenith, 0.f);
+	scene.sunDirection = glm::vec4(glm::normalize(m_lighting.sunDirection), m_lighting.cloudCover);
+	scene.sunColor = glm::vec4(m_lighting.sunColor, m_lighting.cloudDrift);
+	scene.skyZenith = glm::vec4(m_lighting.skyZenith, m_lighting.fogFalloff);
 	scene.skyHorizon = glm::vec4(m_lighting.skyHorizon, 0.f);
 	scene.groundColor = glm::vec4(m_lighting.groundColor, 0.f);
 	int interiors = (std::min)(static_cast<int>(m_lighting.interiors.size()), MAX_INTERIORS);
@@ -795,4 +864,162 @@ Renderer::Renderer()
 
 Renderer::~Renderer()
 {
+}
+
+uint32_t Renderer::CreateInstanceBatch(uint32_t modelIndex, uint32_t textureIndex, ObjectShading shading, std::vector<BatchInstance> instances,
+	bool castsShadows, bool outlined)
+{
+	InstanceBatch batch;
+	batch.alive = true;
+	batch.modelIndex = modelIndex;
+	batch.textureIndex = textureIndex;
+	batch.shading = shading;
+	batch.castsShadows = castsShadows;
+	batch.outlined = outlined;
+	// Its bounding sphere: round the copies' middles, out as far as the furthest copy's model reaches.
+	const Model* model = m_modelManger->PeekModel(modelIndex);
+	const glm::vec3 modelCenter = model ? (model->GetBoundsMin() + model->GetBoundsMax()) * 0.5f : glm::vec3(0.f);
+	const float modelRadius = model ? glm::length(model->GetBoundsMax() - model->GetBoundsMin()) * 0.5f : 1.f;
+	glm::vec3 low(FLT_MAX), high(-FLT_MAX);
+	for (const auto& instance : instances)
+	{
+		glm::vec3 middle = glm::vec3(instance.model * glm::vec4(modelCenter, 1.f));
+		low = glm::min(low, middle);
+		high = glm::max(high, middle);
+	}
+	batch.localCenter = instances.empty() ? glm::vec3(0.f) : (low + high) * 0.5f;
+	float reach = 0.f;
+	for (const auto& instance : instances)
+	{
+		float scale = (std::max)({ glm::length(glm::vec3(instance.model[0])), glm::length(glm::vec3(instance.model[1])), glm::length(glm::vec3(instance.model[2])) });
+		glm::vec3 middle = glm::vec3(instance.model * glm::vec4(modelCenter, 1.f));
+		reach = (std::max)(reach, glm::length(middle - batch.localCenter) + modelRadius * scale);
+	}
+	batch.radius = reach;
+	batch.instances = std::move(instances);
+
+	m_batchesDirty = true;
+	for (uint32_t i = 0; i < m_batches.size(); i++)
+		if (!m_batches[i].alive)
+		{
+			m_batches[i] = std::move(batch);
+			return i + 1;
+		}
+	m_batches.push_back(std::move(batch));
+	return static_cast<uint32_t>(m_batches.size());
+}
+
+void Renderer::SetInstanceBatchVisible(uint32_t batch, bool visible)
+{
+	if (batch > 0 && batch <= m_batches.size())
+		m_batches[batch - 1].visible = visible;
+}
+
+void Renderer::SetInstanceBatchOffset(uint32_t batch, const glm::vec3& offset)
+{
+	if (batch == 0 || batch > m_batches.size() || m_batches[batch - 1].offset == offset)
+		return;
+	m_batches[batch - 1].offset = offset;
+	m_batchesDirty = true;
+}
+
+void Renderer::DestroyInstanceBatch(uint32_t batch)
+{
+	if (batch == 0 || batch > m_batches.size())
+		return;
+	m_batches[batch - 1] = {};
+	m_batchesDirty = true;
+}
+
+void Renderer::DestroyInstanceBatchBuffers()
+{
+	auto& device = m_graphics->m_logicalDevice;
+	if (m_batchInstanceBuffer)
+	{
+		device.destroyBuffer(m_batchInstanceBuffer, nullptr);
+		device.freeMemory(m_batchInstanceMemory, nullptr);
+		device.destroyBuffer(m_batchListBuffer, nullptr);
+		device.freeMemory(m_batchListMemory, nullptr);
+		m_batchInstanceBuffer = vk::Buffer();
+		m_batchListBuffer = vk::Buffer();
+	}
+	if (m_batchDescriptorPool)
+	{
+		device.destroyDescriptorPool(m_batchDescriptorPool, nullptr);
+		m_batchDescriptorPool = vk::DescriptorPool();
+		m_batchDescriptorSet = vk::DescriptorSet();
+	}
+}
+
+void Renderer::UploadInstanceBatches()
+{
+	m_batchesDirty = false;
+	// (Rare, and the frames in flight may be drawing from the old buffers: done with the GPU idle.)
+	m_graphics->m_logicalDevice.waitIdle();
+	DestroyInstanceBatchBuffers();
+
+	std::vector<InstanceData> data;
+	for (auto& batch : m_batches)
+	{
+		if (!batch.alive)
+			continue;
+		batch.first = static_cast<uint32_t>(data.size());
+		const glm::mat4 shift = glm::translate(glm::mat4(1.f), batch.offset);
+		for (const auto& instance : batch.instances)
+		{
+			InstanceData copy {};
+			copy.model = shift * instance.model;
+			copy.previousModel = copy.model;
+			copy.tint = glm::vec4(instance.tint, 1.f);
+			copy.emissive = 0.f;
+			copy.textureIndex = batch.textureIndex;
+			copy.shading = static_cast<uint32_t>(batch.shading);
+			copy.flags = 0u;
+			data.push_back(copy);
+		}
+	}
+	if (data.empty())
+		return;
+	std::vector<uint32_t> list(data.size());
+	for (uint32_t i = 0; i < list.size(); i++)
+		list[i] = i;
+
+	auto& device = m_graphics->m_logicalDevice;
+	const vk::BufferUsageFlags usage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst;
+	m_batchInstanceBuffer = m_graphics->CreateBuffer(data.size() * sizeof(InstanceData), usage, vk::MemoryPropertyFlagBits::eDeviceLocal, m_batchInstanceMemory);
+	m_graphics->CopyDataToBuffer(data.data(), data.size() * sizeof(InstanceData), m_batchInstanceBuffer);
+	m_batchListBuffer = m_graphics->CreateBuffer(list.size() * sizeof(uint32_t), usage, vk::MemoryPropertyFlagBits::eDeviceLocal, m_batchListMemory);
+	m_graphics->CopyDataToBuffer(list.data(), list.size() * sizeof(uint32_t), m_batchListBuffer);
+
+	vk::DescriptorPoolSize poolSize { .type = vk::DescriptorType::eStorageBuffer, .descriptorCount = 2 };
+	vk::DescriptorPoolCreateInfo poolInfo { .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &poolSize };
+	if (device.createDescriptorPool(&poolInfo, nullptr, &m_batchDescriptorPool) != vk::Result::eSuccess)
+		throw std::runtime_error("Failed to create the instance batches' descriptor pool!");
+	vk::DescriptorSetAllocateInfo allocInfo { .descriptorPool = m_batchDescriptorPool, .descriptorSetCount = 1, .pSetLayouts = &m_graphics->m_instanceDescriptorSetLayout };
+	if (device.allocateDescriptorSets(&allocInfo, &m_batchDescriptorSet) != vk::Result::eSuccess)
+		throw std::runtime_error("Failed to allocate the instance batches' descriptor set!");
+	vk::DescriptorBufferInfo instanceInfo { .buffer = m_batchInstanceBuffer, .offset = 0, .range = VK_WHOLE_SIZE };
+	vk::DescriptorBufferInfo listInfo { .buffer = m_batchListBuffer, .offset = 0, .range = VK_WHOLE_SIZE };
+	std::array<vk::WriteDescriptorSet, 2> writes = {
+		vk::WriteDescriptorSet { .dstSet = m_batchDescriptorSet, .dstBinding = 0, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eStorageBuffer, .pBufferInfo = &instanceInfo },
+		vk::WriteDescriptorSet { .dstSet = m_batchDescriptorSet, .dstBinding = 1, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eStorageBuffer, .pBufferInfo = &listInfo }
+	};
+	device.updateDescriptorSets(static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+}
+
+void Renderer::DrawBatches(vk::CommandBuffer& commandBuffer, const std::vector<const InstanceBatch*>& which, const vk::PipelineLayout& layout, bool outline)
+{
+	if (which.empty() || !m_batchDescriptorSet)
+		return;
+	commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, 0, 1, &m_batchDescriptorSet, 0, nullptr);
+	for (const auto* batch : which)
+	{
+		const uint32_t model = batch->modelIndex;
+		if (model == 0 || model > m_modelManger->m_indicesCounts.size() || m_modelManger->DynamicOf(model))
+			continue;
+		commandBuffer.drawIndexed(m_modelManger->m_indicesCounts[model - 1], static_cast<uint32_t>(batch->instances.size()), m_modelManger->m_indicesOffsets[model - 1],
+			static_cast<int32_t>(m_modelManger->m_verticesOffsets[model - 1]), batch->first);
+	}
+	commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, 0, 1, &m_graphics->m_instanceDescriptorSets[m_graphics->m_frameInFlightIndex], 0, nullptr);
+	(void)outline;
 }

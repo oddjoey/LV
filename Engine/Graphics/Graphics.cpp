@@ -530,7 +530,7 @@ void Graphics::CreateGraphicsPipeline()
 		throw std::runtime_error("failed to create pipeline layout!");
 
 	CreateScenePipelines(m_renderPass, m_MSAALevel, "Engine/Graphics/Shaders/Compiled/vert.spv", "Engine/Graphics/Shaders/Compiled/frag.spv",
-		1, m_pipelineGraphics, m_pipelineTransparent);
+		1, m_pipelineGraphics, m_pipelineTransparent, m_pipelineOutline);
 
 	LOG_SUCCESS("Graphics pipeline created successfully!");
 }
@@ -551,7 +551,7 @@ vk::ShaderModule Graphics::LoadShaderModule(const char* path)
 }
 
 void Graphics::CreateScenePipelines(vk::RenderPass renderPass, vk::SampleCountFlagBits samples, const char* vertexPath, const char* fragmentPath,
-	uint32_t colorAttachments, vk::Pipeline& opaque, vk::Pipeline& transparent)
+	uint32_t colorAttachments, vk::Pipeline& opaque, vk::Pipeline& transparent, vk::Pipeline& outline)
 {
 	LOG_DEBUG("Creating shader modules for vertex and fragment shaders...");
 
@@ -763,6 +763,35 @@ void Graphics::CreateScenePipelines(vk::RenderPass renderPass, vk::SampleCountFl
 	// cleanup shader modules
 	m_logicalDevice.destroyShaderModule(m_shaderModuleFragment, nullptr);
 	m_logicalDevice.destroyShaderModule(m_shaderModuleVertex, nullptr);
+
+	// Outlines (for cel shading): each solid object drawn again in ink, pushed out a little along its outline normals
+	// (a second vertex stream, ModelManager::OutlineNormals) and with its front faces culled, so only a rim of it shows
+	// round the object's silhouette. Solid, and it leaves the motion vectors alone.
+	vk::ShaderModule outlineVertex = LoadShaderModule("Engine/Graphics/Shaders/Compiled/outline_vert.spv");
+	vk::ShaderModule outlineFragment = LoadShaderModule("Engine/Graphics/Shaders/Compiled/outline_frag.spv");
+	shaderStages[0].module = outlineVertex;
+	shaderStages[1].module = outlineFragment;
+	std::array<vk::VertexInputBindingDescription, 2> outlineBindings = { {
+		{ .binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex },
+		{ .binding = 1, .stride = sizeof(uint32_t), .inputRate = vk::VertexInputRate::eVertex }
+	} };
+	std::array<vk::VertexInputAttributeDescription, 3> outlineAttributes = { {
+		{ .location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, position) },
+		{ .location = 1, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, color) },
+		{ .location = 2, .binding = 1, .format = vk::Format::eR8G8B8A8Snorm, .offset = 0 }
+	} };
+	vertexInputInfo.vertexBindingDescriptionCount = static_cast<uint32_t>(outlineBindings.size());
+	vertexInputInfo.pVertexBindingDescriptions = outlineBindings.data();
+	vertexInputInfo.vertexAttributeDescriptionCount = static_cast<uint32_t>(outlineAttributes.size());
+	vertexInputInfo.pVertexAttributeDescriptions = outlineAttributes.data();
+	colorBlendAttachments[0].blendEnable = vk::False;
+	depthStencilInfo.depthWriteEnable = vk::True;
+	rasterizerInfo.cullMode = vk::CullModeFlagBits::eFront;
+	multisamplingInfo.sampleShadingEnable = vk::False;
+	if (m_logicalDevice.createGraphicsPipelines(VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &outline) != vk::Result::eSuccess)
+		throw std::runtime_error("failed to create the outline pipeline!");
+	m_logicalDevice.destroyShaderModule(outlineFragment, nullptr);
+	m_logicalDevice.destroyShaderModule(outlineVertex, nullptr);
 }
 
 void Graphics::CreateFrameBuffers()
@@ -929,7 +958,7 @@ uint32_t Graphics::FindMemoryTypeIndex(uint32_t memoryTypeBitMask, vk::MemoryPro
 	return 0;
 }
 
-void Graphics::CopyDataToBuffer(void* data, vk::DeviceSize size, vk::Buffer& buffer)
+void Graphics::CopyDataToBuffer(void* data, vk::DeviceSize size, vk::Buffer& buffer, vk::DeviceSize dstOffset)
 {
 	vk::DeviceMemory stagingBufferMemory;
 	vk::Buffer stagingBuffer = CreateBuffer(size, vk::BufferUsageFlagBits::eTransferSrc,
@@ -941,7 +970,7 @@ void Graphics::CopyDataToBuffer(void* data, vk::DeviceSize size, vk::Buffer& buf
 	memcpy(mappedData, data, static_cast<size_t>(size));
 	m_logicalDevice.unmapMemory(stagingBufferMemory);
 
-	CopyBufferToBuffer(stagingBuffer, buffer, size);
+	CopyBufferToBuffer(stagingBuffer, buffer, size, dstOffset);
 	m_logicalDevice.destroyBuffer(stagingBuffer, nullptr);
 	m_logicalDevice.freeMemory(stagingBufferMemory, nullptr);
 }
@@ -983,13 +1012,13 @@ vk::Buffer Graphics::CreateBuffer(vk::DeviceSize bufferSize, vk::BufferUsageFlag
 	return buffer;
 }
 
-void Graphics::CopyBufferToBuffer(vk::Buffer srcBuffer, vk::Buffer dstBuffer, vk::DeviceSize bufferSize)
+void Graphics::CopyBufferToBuffer(vk::Buffer srcBuffer, vk::Buffer dstBuffer, vk::DeviceSize bufferSize, vk::DeviceSize dstOffset)
 {
 	vk::CommandBuffer commandBuffer = BeginSingleTimeCommands();
 
 	vk::BufferCopy copyRegion {
 		.srcOffset = 0,
-		.dstOffset = 0,
+		.dstOffset = dstOffset,
 		.size = bufferSize
 	};
 
@@ -2087,6 +2116,8 @@ void Graphics::CleanupVulkan()
 		m_logicalDevice.freeMemory(pending.memory, nullptr);
 	}
 	m_pendingUploads.clear();
+	if (auto renderer = Lordi::Get()->GetRenderer())
+		renderer->DestroyInstanceBatchBuffers();
 	Lordi::Get()->GetModelManager()->DestroyDynamicModels();
 
 	for (const auto& buffer : m_manageBuffers)

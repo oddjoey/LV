@@ -42,6 +42,8 @@ struct InstanceData
 };
 // InstanceData::flags: drawn in front of everything else (Object::SetInFront).
 constexpr uint32_t INSTANCE_IN_FRONT = 1u;
+// InstanceData::flags: the sun's shadow map doesn't fall on it (Object::SetReceivesSunShadows).
+constexpr uint32_t INSTANCE_NO_SUN_SHADOW = 2u;
 static_assert(sizeof(InstanceData) == 160, "InstanceData must match the shaders' std430 layout.");
 
 // Objects beyond this many have no instance slot and are not drawn.

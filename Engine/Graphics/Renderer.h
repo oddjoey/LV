@@ -28,6 +28,24 @@ public:
 	// After a cut (loading a save, a teleport): DLSS drops what it remembers of earlier frames
 	// instead of smearing them into the next one.
 	void ResetTemporalHistory();
+
+	// Instance batches: one model drawn many times over (a forest's trees, a meadow's flowers), each copy only a matrix
+	// and a tint on the GPU, instead of an object each or the copies baked into one big model. Static: made once,
+	// shown or hidden whole, moved whole. Lit like objects (the tint multiplies the colour), culled as one sphere round
+	// them all, and outlined with cel shading if asked.
+	struct BatchInstance
+	{
+		glm::mat4 model = glm::mat4(1.f);
+		glm::vec3 tint = glm::vec3(1.f);
+	};
+	uint32_t CreateInstanceBatch(uint32_t modelIndex, uint32_t textureIndex, ObjectShading shading, std::vector<BatchInstance> instances,
+		bool castsShadows, bool outlined);
+	void SetInstanceBatchVisible(uint32_t batch, bool visible);
+	// Every copy moved by this much from where it was made (the world shifted under it).
+	void SetInstanceBatchOffset(uint32_t batch, const glm::vec3& offset);
+	void DestroyInstanceBatch(uint32_t batch);
+	// At shutdown, the device idle.
+	void DestroyInstanceBatchBuffers();
 private:
 	struct PreviousModel
 	{
@@ -63,7 +81,12 @@ private:
 	void DrawList(vk::CommandBuffer& commandBuffer, const std::vector<const DrawItem*>& items, const vk::Pipeline& pipeline);
 	// Draws the items, which come grouped by model, as one instanced draw per model, listing their
 	// slots in this frame's draw list. The pipeline and descriptor sets are already bound.
-	void DrawInstanced(vk::CommandBuffer& commandBuffer, const std::vector<const DrawItem*>& items);
+	// outline: with the models' outline normals as a second vertex stream (binding 1), for the outline pipeline.
+	void DrawInstanced(vk::CommandBuffer& commandBuffer, const std::vector<const DrawItem*>& items, bool outline = false);
+	// Cel shading's ink outlines round the lit solid objects among `items`.
+	struct InstanceBatch;
+	void DrawOutlines(vk::CommandBuffer& commandBuffer, const std::vector<const DrawItem*>& items, const std::vector<const InstanceBatch*>& batches,
+		const vk::Pipeline& pipeline);
 	// This frame's sub-pixel camera offset for DLSS, in render pixels.
 	glm::vec2 NextJitter(const vk::Extent2D& renderExtent, const vk::Extent2D& outputExtent);
 	// DLSS upscales the scene targets into its output, which then goes on the swap chain.
@@ -117,4 +140,35 @@ private:
 	uint64_t									m_lastShadowCasters = 0;
 	// How much of this frame's draw list the passes have used so far.
 	uint32_t									m_drawCursor = 0;
+
+	// The instance batches: every copy of every batch in one GPU buffer (a batch is a run of it, drawn with its first
+	// instance there), behind one set 0 of its own whose draw list just counts up. Rebuilt whole when one is made,
+	// moved or dropped (rare: as the world's laid out).
+	struct InstanceBatch
+	{
+		bool alive = false;
+		uint32_t modelIndex = 0;
+		uint32_t textureIndex = 0;
+		ObjectShading shading = ObjectShading::LIT;
+		bool castsShadows = true;
+		bool outlined = true;
+		bool visible = true;
+		std::vector<BatchInstance> instances = {};
+		glm::vec3 offset = {};
+		glm::vec3 localCenter = {};		// bounding sphere round every copy, before the offset
+		float radius = 0.f;
+		uint32_t first = 0;				// where its copies start in the buffer (set when it's uploaded)
+	};
+	std::vector<InstanceBatch>					m_batches = {};
+	bool										m_batchesDirty = false;
+	vk::Buffer									m_batchInstanceBuffer = {};
+	vk::DeviceMemory							m_batchInstanceMemory = {};
+	vk::Buffer									m_batchListBuffer = {};
+	vk::DeviceMemory							m_batchListMemory = {};
+	vk::DescriptorPool							m_batchDescriptorPool = {};
+	vk::DescriptorSet							m_batchDescriptorSet = {};
+	void UploadInstanceBatches();
+	// The visible batches among `which` drawn with the pipeline bound (its layout's set 0 swapped for the batches'
+	// own, then put back to this frame's).
+	void DrawBatches(vk::CommandBuffer& commandBuffer, const std::vector<const InstanceBatch*>& which, const vk::PipelineLayout& layout, bool outline);
 };

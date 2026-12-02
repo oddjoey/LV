@@ -6,7 +6,9 @@
 #include "../Utility/Utility.h"
 
 constexpr int MAX_POINT_LIGHTS = 32;
-constexpr int SHADOW_CASCADES = 2;
+// Fine close up, then out to the shadow distance, then a coarse one well past it (FAR_SHADOW_* in Renderer.cpp) that
+// fades out at its edge, so shadows don't stop dead on a line across the ground.
+constexpr int SHADOW_CASCADES = 3;
 // Point lights that cast shadows get one shadow map each, up to this many per frame.
 constexpr int MAX_SHADOWED_LIGHTS = 8;
 // Enclosed spaces (buildings) with their own ambient and lights.
@@ -44,6 +46,12 @@ struct SceneLighting
 	glm::vec3 skyZenith = { 0.25f, 0.42f, 0.75f };
 	glm::vec3 skyHorizon = { 0.65f, 0.74f, 0.85f };
 	glm::vec3 groundColor = { 0.20f, 0.19f, 0.16f };
+	// Which way the sun's shadows are cast (towards the light), when they shouldn't follow the sun round the sky; zero:
+	// from the sun itself.
+	glm::vec3 shadowDirection = {};
+	// Cel shading: light in flat bands (lit, half-lit, shade) with hard-edged shadows and crisp highlights, instead of
+	// smooth gradients.
+	bool celShading = false;
 	// Enclosed spaces (a garage, a house) get their own ambient and their own lights. Up to
 	// MAX_INTERIORS boxes; a fragment in any of them is inside.
 	struct Interior
@@ -54,7 +62,12 @@ struct SceneLighting
 	std::vector<Interior> interiors = {};
 	glm::vec3 interiorAmbient = { 0.18f, 0.18f, 0.19f };
 	glm::vec3 fogColor = { 0.65f, 0.74f, 0.85f };
-	float fogDensity = 0.f;		// per metre
+	float fogDensity = 0.f;		// per metre, at the ground (y = 0)
+	float fogFalloff = 0.f;		// per metre: the fog thins by e for each 1 / fogFalloff metres up (0: the same at any height)
+	// Clouds in the sky (and their shadows on the ground outside): how much of the sky they cover (0 none, 1 overcast),
+	// and how far they've drifted, in metres.
+	float cloudCover = 0.f;
+	float cloudDrift = 0.f;
 	float exposure = 1.f;
 	std::vector<PointLight> pointLights = {};
 };
@@ -71,9 +84,9 @@ struct SceneUniforms
 	glm::mat4 lightViewProj[SHADOW_CASCADES];
 	glm::vec4 shadowParams;		// xy: world size of a shadow texel per cascade, z: shadows on, w: 1 / resolution
 	glm::vec4 cameraPosition;	// w: exposure
-	glm::vec4 sunDirection;
-	glm::vec4 sunColor;
-	glm::vec4 skyZenith;
+	glm::vec4 sunDirection;		// w: cloud cover
+	glm::vec4 sunColor;			// w: cloud drift, metres
+	glm::vec4 skyZenith;		// w: fog falloff with height, per metre
 	glm::vec4 skyHorizon;
 	glm::vec4 groundColor;
 	glm::vec4 interiorAmbient;	// w: how many interiors there are
@@ -84,9 +97,10 @@ struct SceneUniforms
 	glm::vec4 lightPositionRange[MAX_POINT_LIGHTS];
 	glm::vec4 lightColorZone[MAX_POINT_LIGHTS];
 	glm::mat4 previousViewProj;	// last frame's, without jitter: for motion vectors
-	glm::vec4 renderParams;		// xy: this frame's jitter in clip space, z: texture LOD bias
+	glm::vec4 renderParams;		// xy: this frame's jitter in clip space, z: texture LOD bias, w: 1 for cel shading
 	glm::mat4 lightShadowViewProj[MAX_SHADOWED_LIGHTS];
 	glm::vec4 lightShadow[MAX_POINT_LIGHTS];	// x: shadow map layer or -1, y: shadow texel size per metre of distance, z: 1 / resolution
 	glm::mat4 view;
 	glm::mat4 proj;				// with this frame's jitter
+	glm::vec4 cascadeTexels;	// xyz: world size of a shadow texel in each cascade, w: how far the last one reaches (metres)
 };

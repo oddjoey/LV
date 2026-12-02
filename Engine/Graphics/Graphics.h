@@ -153,10 +153,11 @@ class Graphics
 	friend class IMGUIManager;
 	CLASS_SINGLETON_HEADER(Graphics)
 public:
-	void CopyDataToBuffer(void* data, vk::DeviceSize size, vk::Buffer& buffer);
+	// (Into the buffer from dstOffset on.)
+	void CopyDataToBuffer(void* data, vk::DeviceSize size, vk::Buffer& buffer, vk::DeviceSize dstOffset = 0);
 	vk::Buffer CreateBuffer(vk::DeviceSize bufferSize, vk::BufferUsageFlags bufferUsageFlags, vk::MemoryPropertyFlags memoryPropertyFlags,
 		vk::DeviceMemory& deviceMemory, bool cleanup = false);
-	void CopyBufferToBuffer(vk::Buffer srcBuffer, vk::Buffer dstBuffer, vk::DeviceSize bufferSize);
+	void CopyBufferToBuffer(vk::Buffer srcBuffer, vk::Buffer dstBuffer, vk::DeviceSize bufferSize, vk::DeviceSize dstOffset = 0);
 
 	vk::Image CreateImage(uint32_t imageWidth, uint32_t imageHeight, uint32_t mipLevels, vk::SampleCountFlagBits sampleCount,
 		vk::Format imageFormat, vk::ImageTiling imageTiling, vk::ImageUsageFlags imageUsage, vk::MemoryPropertyFlags memoryProperties,
@@ -257,7 +258,7 @@ private:
 	// The solid and glass pipelines for one scene pass. A pass with a second colour attachment
 	// (motion vectors) gets it written by solid objects only.
 	void CreateScenePipelines(vk::RenderPass renderPass, vk::SampleCountFlagBits samples, const char* vertexPath, const char* fragmentPath,
-		uint32_t colorAttachments, vk::Pipeline& opaque, vk::Pipeline& transparent);
+		uint32_t colorAttachments, vk::Pipeline& opaque, vk::Pipeline& transparent, vk::Pipeline& outline);
 	vk::ShaderModule LoadShaderModule(const char* path);
 
 	// Frame buffers
@@ -450,6 +451,7 @@ private:
 
 	// Blended pass for see-through objects (glass)
 	vk::Pipeline m_pipelineTransparent = {};
+	vk::Pipeline m_pipelineOutline = {};
 
 	// Scene lighting: one uniform block per frame in flight, plus the shadow map
 	vk::DescriptorSetLayout m_sceneDescriptorSetLayout = {};
@@ -501,6 +503,7 @@ private:
 	vk::RenderPass m_upscaleRenderPass = {};
 	vk::Pipeline m_upscalePipeline = {};
 	vk::Pipeline m_upscaleTransparentPipeline = {};
+	vk::Pipeline m_upscaleOutlinePipeline = {};
 	UpscaleImage m_upscaleColor = {};
 	UpscaleImage m_upscaleMotion = {};
 	UpscaleImage m_upscaleDepth = {};

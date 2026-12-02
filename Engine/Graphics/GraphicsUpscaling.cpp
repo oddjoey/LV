@@ -12,7 +12,7 @@ void Graphics::CreateUpscaleResources()
 	LOG_INFO("Creating DLSS resources...");
 	CreateUpscaleRenderPass();
 	CreateScenePipelines(m_upscaleRenderPass, vk::SampleCountFlagBits::e1, "Engine/Graphics/Shaders/Compiled/vert_mv.spv",
-		"Engine/Graphics/Shaders/Compiled/frag_mv.spv", 2, m_upscalePipeline, m_upscaleTransparentPipeline);
+		"Engine/Graphics/Shaders/Compiled/frag_mv.spv", 2, m_upscalePipeline, m_upscaleTransparentPipeline, m_upscaleOutlinePipeline);
 	CreateCompositePipeline();
 	LOG_SUCCESS("DLSS resources created!");
 }
@@ -326,6 +326,7 @@ void Graphics::CleanupUpscaleResources()
 	m_logicalDevice.destroyDescriptorSetLayout(m_compositeSetLayout, nullptr);
 	m_logicalDevice.destroyPipeline(m_upscalePipeline, nullptr);
 	m_logicalDevice.destroyPipeline(m_upscaleTransparentPipeline, nullptr);
+	m_logicalDevice.destroyPipeline(m_upscaleOutlinePipeline, nullptr);
 	m_logicalDevice.destroyRenderPass(m_upscaleRenderPass, nullptr);
 	m_dlss.Shutdown();
 }

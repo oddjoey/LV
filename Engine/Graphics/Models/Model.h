@@ -71,6 +71,10 @@ public:
 	// Local-space bounding box, used for picking.
 	glm::vec3 GetBoundsMin() const;
 	glm::vec3 GetBoundsMax() const;
+
+	// Its vertices and indices let go of once they're on the GPU (ModelManager::CreateModels): for scenery nothing reads
+	// back, so it isn't held twice. Its bounds are kept; GetVertices and GetIndices are empty from then on.
+	void ReleaseAfterUpload() { m_releaseAfterUpload = true; }
 private:
 	void LoadObj();
 	void LoadFbx();
@@ -88,6 +92,7 @@ private:
 
 	glm::vec3				m_boundsMin = {};
 	glm::vec3				m_boundsMax = {};
+	bool					m_releaseAfterUpload = false;
 };
 
 typedef std::shared_ptr<Model> pModel;

@@ -61,6 +61,16 @@ public:
 	Object* SetInFront(const bool& inFront);
 	bool IsInFront() const;
 
+	// Whether the sun's shadow map falls on it. Off for a surface that would only catch a thin, fussy sliver of shadow
+	// (an outside wall under the eaves), which it's better without.
+	Object* SetReceivesSunShadows(const bool& receives);
+	bool ReceivesSunShadows() const;
+
+	// Whether it gets an ink outline with cel shading (lit solid objects only). Off for the land and the like, whose
+	// silhouette is a horizon rather than an edge.
+	Object* SetOutlined(const bool& outlined);
+	bool IsOutlined() const;
+
 	// A tint alpha below 1 draws the object blended, after everything solid.
 	bool IsTransparent() const;
 private:
@@ -77,6 +87,8 @@ private:
 	bool m_castsLampShadows = true;
 	ObjectShading m_shading = ObjectShading::LIT;
 	bool m_inFront = false;
+	bool m_receivesSunShadows = true;
+	bool m_outlined = true;
 };
 
 typedef std::shared_ptr<Object> pObject;

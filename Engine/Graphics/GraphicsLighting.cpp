@@ -442,6 +442,7 @@ void Graphics::CleanupSceneResources()
 	m_logicalDevice.destroyPipelineLayout(m_shadowPipelineLayout, nullptr);
 	m_logicalDevice.destroyRenderPass(m_shadowRenderPass, nullptr);
 	m_logicalDevice.destroyPipeline(m_pipelineTransparent, nullptr);
+	m_logicalDevice.destroyPipeline(m_pipelineOutline, nullptr);
 	m_logicalDevice.destroyDescriptorSetLayout(m_sceneDescriptorSetLayout, nullptr);
 }
 

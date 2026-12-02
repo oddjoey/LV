@@ -1,6 +1,8 @@
 #include "ModelManager.h"
 #include "../../Lordi.h"
 
+#include <unordered_map>
+
 CLASS_SINGLETON_SOURCE(ModelManager)
 
 ModelManager::ModelManager()
@@ -31,33 +33,59 @@ void ModelManager::CreateModels()
 	LOG_INFO("Creating models...");
 	auto graphics = Lordi::Get()->GetGraphics();
 
-	std::vector<Vertex> vertexData = {};
-	std::vector<uint32_t> indexData = {};
-	for (auto model : m_models)
+	// Where each model's geometry goes in the shared buffers, then the buffers made that size.
+	size_t vertexCount = 0, indexCount = 0;
+	for (const auto& model : m_models)
 	{
-		auto vertices = model->GetVertices();
-
-		m_verticesOffsets.push_back(static_cast<uint32_t>(vertexData.size()));
-
-		vertexData.insert(vertexData.end(), vertices.begin(), vertices.end());
-
-		auto indices = model->GetIndices();
-
-		m_indicesOffsets.push_back(static_cast<uint32_t>(indexData.size()));
-
-		indexData.insert(indexData.end(), indices.begin(), indices.end());
-
-		m_indicesCounts.push_back(static_cast<uint32_t>(indices.size()));
+		m_verticesOffsets.push_back(static_cast<uint32_t>(vertexCount));
+		m_indicesOffsets.push_back(static_cast<uint32_t>(indexCount));
+		m_indicesCounts.push_back(static_cast<uint32_t>(model->GetIndices().size()));
+		vertexCount += model->GetVertices().size();
+		indexCount += model->GetIndices().size();
 	}
-
-	vk::DeviceMemory vertexMemory, indexMemory;
-	m_vertexBuffer = graphics->CreateBuffer(vertexData.size() * sizeof(Vertex), vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eVertexBuffer,
-		vk::MemoryPropertyFlagBits::eDeviceLocal, vertexMemory, true);
-	graphics->CopyDataToBuffer(vertexData.data(), static_cast<vk::DeviceSize>(vertexData.size() * sizeof(Vertex)), m_vertexBuffer);
-
-	m_indexBuffer = graphics->CreateBuffer(indexData.size() * sizeof(uint32_t), vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eIndexBuffer,
+	const vk::BufferUsageFlags vertexUsage = vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eVertexBuffer;
+	vk::DeviceMemory vertexMemory, outlineMemory, indexMemory;
+	m_vertexBuffer = graphics->CreateBuffer((std::max<size_t>)(vertexCount, 1) * sizeof(Vertex), vertexUsage, vk::MemoryPropertyFlagBits::eDeviceLocal, vertexMemory, true);
+	m_outlineNormalBuffer = graphics->CreateBuffer((std::max<size_t>)(vertexCount, 1) * sizeof(uint32_t), vertexUsage, vk::MemoryPropertyFlagBits::eDeviceLocal, outlineMemory, true);
+	m_indexBuffer = graphics->CreateBuffer((std::max<size_t>)(indexCount, 1) * sizeof(uint32_t), vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eIndexBuffer,
 		vk::MemoryPropertyFlagBits::eDeviceLocal, indexMemory, true);
-	graphics->CopyDataToBuffer(indexData.data(), static_cast<vk::DeviceSize>(indexData.size() * sizeof(uint32_t)), m_indexBuffer);
+
+	// Then filled a run of models at a time (up to about 32 MB of vertices), not gathered into one copy of the lot first;
+	// and a model that asked to doesn't keep its own copy once it's on the GPU.
+	constexpr size_t CHUNK_VERTICES = (32u << 20) / sizeof(Vertex);
+	std::vector<Vertex> vertexChunk;
+	std::vector<uint32_t> outlineChunk, indexChunk;
+	size_t chunkFirstVertex = 0, chunkFirstIndex = 0;
+	auto flush = [&] {
+		if (!vertexChunk.empty())
+		{
+			graphics->CopyDataToBuffer(vertexChunk.data(), vertexChunk.size() * sizeof(Vertex), m_vertexBuffer, chunkFirstVertex * sizeof(Vertex));
+			graphics->CopyDataToBuffer(outlineChunk.data(), outlineChunk.size() * sizeof(uint32_t), m_outlineNormalBuffer, chunkFirstVertex * sizeof(uint32_t));
+		}
+		if (!indexChunk.empty())
+			graphics->CopyDataToBuffer(indexChunk.data(), indexChunk.size() * sizeof(uint32_t), m_indexBuffer, chunkFirstIndex * sizeof(uint32_t));
+		chunkFirstVertex += vertexChunk.size();
+		chunkFirstIndex += indexChunk.size();
+		vertexChunk.clear();
+		outlineChunk.clear();
+		indexChunk.clear();
+	};
+	for (const auto& model : m_models)
+	{
+		const auto& vertices = model->GetVertices();
+		vertexChunk.insert(vertexChunk.end(), vertices.begin(), vertices.end());
+		auto outline = OutlineNormals(vertices);
+		outlineChunk.insert(outlineChunk.end(), outline.begin(), outline.end());
+		indexChunk.insert(indexChunk.end(), model->GetIndices().begin(), model->GetIndices().end());
+		if (model->m_releaseAfterUpload)
+		{
+			std::vector<Vertex>().swap(model->m_vertices);
+			std::vector<uint32_t>().swap(model->m_indices);
+		}
+		if (vertexChunk.size() >= CHUNK_VERTICES)
+			flush();
+	}
+	flush();
 
 	LOG_SUCCESS("Sucessfully created models!");
 }
@@ -113,6 +141,11 @@ uint32_t ModelManager::CreateDynamicModel(const std::string& name, std::vector<V
 		graphics->CopyDataToBuffer(const_cast<Vertex*>(vertices.data()), vertices.size() * sizeof(Vertex), buffers.vertexBuffer);
 	if (!indices.empty())
 		graphics->CopyDataToBuffer(const_cast<uint32_t*>(indices.data()), indices.size() * sizeof(uint32_t), buffers.indexBuffer);
+	auto outline = OutlineNormals(vertices);
+	buffers.outlineBuffer = graphics->CreateBuffer((std::max<size_t>)(outline.size(), 1) * sizeof(uint32_t),
+		vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eVertexBuffer, vk::MemoryPropertyFlagBits::eDeviceLocal, buffers.outlineMemory);
+	if (!outline.empty())
+		graphics->CopyDataToBuffer(outline.data(), outline.size() * sizeof(uint32_t), buffers.outlineBuffer);
 
 	const auto indexCount = static_cast<uint32_t>(indices.size());
 	auto model = std::make_shared<Model>(name, std::move(vertices), std::move(indices));
@@ -189,6 +222,48 @@ void ModelManager::FreeBuffers(const DynamicBuffers& buffers)
 	device.freeMemory(buffers.vertexMemory, nullptr);
 	device.destroyBuffer(buffers.indexBuffer, nullptr);
 	device.freeMemory(buffers.indexMemory, nullptr);
+	device.destroyBuffer(buffers.outlineBuffer, nullptr);
+	device.freeMemory(buffers.outlineMemory, nullptr);
+}
+
+std::vector<uint32_t> ModelManager::OutlineNormals(const std::vector<Vertex>& vertices)
+{
+	// Vertices at the same point (to a tenth of a millimetre) share one averaged normal.
+	struct Key
+	{
+		int64_t x, y, z;
+		bool operator==(const Key&) const = default;
+	};
+	struct KeyHash
+	{
+		size_t operator()(const Key& key) const
+		{
+			return static_cast<size_t>((key.x * 73856093) ^ (key.y * 19349663) ^ (key.z * 83492791));
+		}
+	};
+	auto keyOf = [](const glm::vec3& p) {
+		return Key { static_cast<int64_t>(std::llround(p.x * 1e4f)), static_cast<int64_t>(std::llround(p.y * 1e4f)), static_cast<int64_t>(std::llround(p.z * 1e4f)) };
+	};
+	std::unordered_map<Key, glm::vec3, KeyHash> sums;
+	sums.reserve(vertices.size());
+	for (const auto& vertex : vertices)
+		sums[keyOf(vertex.position)] += vertex.normal;
+
+	std::vector<uint32_t> normals(vertices.size());
+	// (Packed four signed bytes to a normal, the fourth unused.)
+	auto pack = [](const glm::vec3& n) {
+		auto byte = [](float v) { return static_cast<uint32_t>(static_cast<uint8_t>(static_cast<int8_t>(std::lround(std::clamp(v, -1.f, 1.f) * 127.f)))); };
+		return byte(n.x) | (byte(n.y) << 8) | (byte(n.z) << 16);
+	};
+	for (size_t i = 0; i < vertices.size(); i++)
+	{
+		glm::vec3 sum = sums[keyOf(vertices[i].position)];
+		float length = glm::length(sum);
+		// Where the normals there cancel out (the two faces of a thin panel), its own: a face's outline then falls
+		// behind the face in front of it.
+		normals[i] = pack(length > 0.3f ? sum / length : vertices[i].normal);
+	}
+	return normals;
 }
 
 pModel ModelManager::CreateModel(Model&& modelInfo)

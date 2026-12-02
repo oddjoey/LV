@@ -41,6 +41,7 @@ void main() {
     fragPreviousClipPosition = scene.previousViewProj * object.previousModel * vec4(inPosition, 1.0);
 #endif
     fragTint = object.tint;
-    fragTextureShading = uvec2(object.textureIndex, object.shading);
+    // (The shading in the low byte; above it, whether the sun's shadow map falls on it.)
+    fragTextureShading = uvec2(object.textureIndex, object.shading | ((object.flags & INSTANCE_NO_SUN_SHADOW) != 0u ? 0x100u : 0u));
     fragEmissive = object.emissive;
 }

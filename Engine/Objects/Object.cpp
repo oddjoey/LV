@@ -141,6 +141,30 @@ bool Object::IsInFront() const
 	return m_inFront;
 }
 
+Object* Object::SetReceivesSunShadows(const bool& receives)
+{
+	if (receives != m_receivesSunShadows)
+		Changed();
+	m_receivesSunShadows = receives;
+	return this;
+}
+
+bool Object::ReceivesSunShadows() const
+{
+	return m_receivesSunShadows;
+}
+
+Object* Object::SetOutlined(const bool& outlined)
+{
+	m_outlined = outlined;
+	return this;
+}
+
+bool Object::IsOutlined() const
+{
+	return m_outlined;
+}
+
 bool Object::IsTransparent() const
 {
 	return m_tint.a < 0.999f;

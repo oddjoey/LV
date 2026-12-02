@@ -10,6 +10,7 @@ struct InstanceData {
     uint flags;             // INSTANCE_IN_FRONT
 };
 const uint INSTANCE_IN_FRONT = 1u;
+const uint INSTANCE_NO_SUN_SHADOW = 2u;
 
 layout(std430, set = 0, binding = 0) readonly buffer Instances {
     InstanceData instances[];

@@ -42,7 +42,12 @@ private:
 		vk::DeviceMemory	vertexMemory = {};
 		vk::Buffer			indexBuffer = {};
 		vk::DeviceMemory	indexMemory = {};
+		vk::Buffer			outlineBuffer = {};
+		vk::DeviceMemory	outlineMemory = {};
 	};
+	// For each vertex, the way an outline pushes it out: the normals of every vertex of the model at the same point
+	// averaged, so a hard edge's corners all move the same way and the outline has no gaps.
+	static std::vector<uint32_t> OutlineNormals(const std::vector<Vertex>& vertices);
 	// A dynamic model's buffers (by model index, from 1), or nullptr for one in the shared buffers.
 	const DynamicBuffers* DynamicOf(uint32_t index) const;
 	void FreeBuffers(const DynamicBuffers& buffers);
@@ -53,6 +58,7 @@ private:
 	std::vector<std::pair<DynamicBuffers, int>>	m_retired = {};		// released buffers, and frames till they're freed
 
 	vk::Buffer								m_vertexBuffer;
+	vk::Buffer								m_outlineNormalBuffer;	// four signed bytes for each vertex in m_vertexBuffer (OutlineNormals)
 	std::vector<vk::DeviceSize>				m_verticesOffsets = {};
 
 	vk::Buffer								m_indexBuffer;
