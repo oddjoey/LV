@@ -29,6 +29,13 @@ public:
 	// A model made while the game runs (other models' geometry merged into one, say), in buffers of its own filled now: its
 	// index, used like any other's. Given back with ReleaseDynamicModel, its index is used again for the next one made.
 	uint32_t CreateDynamicModel(const std::string& name, std::vector<Vertex> vertices, std::vector<uint32_t> indices);
+	// The same, its outline normals (OutlineNormals) already worked out: they take a while for a big model, so they can be found
+	// on another thread first.
+	uint32_t CreateDynamicModel(const std::string& name, std::vector<Vertex> vertices, std::vector<uint32_t> indices, std::vector<uint32_t> outline);
+	// For each vertex, the way an outline pushes it out: the normals of every vertex of the model at the same point
+	// averaged, so a hard edge's corners all move the same way and the outline has no gaps. (Touches nothing else: safe on
+	// any thread.)
+	static std::vector<uint32_t> OutlineNormals(const std::vector<Vertex>& vertices);
 	// Nothing may use it any more: its buffers are freed a few frames on, once the GPU's done drawing with them.
 	void ReleaseDynamicModel(uint32_t index);
 	// Once a frame (the renderer): frees what was released long enough ago.
@@ -45,9 +52,6 @@ private:
 		vk::Buffer			outlineBuffer = {};
 		vk::DeviceMemory	outlineMemory = {};
 	};
-	// For each vertex, the way an outline pushes it out: the normals of every vertex of the model at the same point
-	// averaged, so a hard edge's corners all move the same way and the outline has no gaps.
-	static std::vector<uint32_t> OutlineNormals(const std::vector<Vertex>& vertices);
 	// A dynamic model's buffers (by model index, from 1), or nullptr for one in the shared buffers.
 	const DynamicBuffers* DynamicOf(uint32_t index) const;
 	void FreeBuffers(const DynamicBuffers& buffers);

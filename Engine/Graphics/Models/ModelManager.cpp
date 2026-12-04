@@ -127,7 +127,15 @@ std::vector<std::string> ModelManager::GetModelNames() const
 		names[i + 1] = m_models[i]->m_name;
 	return names;
 }
+
 uint32_t ModelManager::CreateDynamicModel(const std::string& name, std::vector<Vertex> vertices, std::vector<uint32_t> indices)
+{
+	auto outline = OutlineNormals(vertices);
+	return CreateDynamicModel(name, std::move(vertices), std::move(indices), std::move(outline));
+}
+
+uint32_t ModelManager::CreateDynamicModel(const std::string& name, std::vector<Vertex> vertices, std::vector<uint32_t> indices,
+	std::vector<uint32_t> outline)
 {
 	auto graphics = Lordi::Get()->GetGraphics();
 	DynamicBuffers buffers;
@@ -141,7 +149,8 @@ uint32_t ModelManager::CreateDynamicModel(const std::string& name, std::vector<V
 		graphics->CopyDataToBuffer(const_cast<Vertex*>(vertices.data()), vertices.size() * sizeof(Vertex), buffers.vertexBuffer);
 	if (!indices.empty())
 		graphics->CopyDataToBuffer(const_cast<uint32_t*>(indices.data()), indices.size() * sizeof(uint32_t), buffers.indexBuffer);
-	auto outline = OutlineNormals(vertices);
+	if (outline.size() != vertices.size())
+		outline = OutlineNormals(vertices);
 	buffers.outlineBuffer = graphics->CreateBuffer((std::max<size_t>)(outline.size(), 1) * sizeof(uint32_t),
 		vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eVertexBuffer, vk::MemoryPropertyFlagBits::eDeviceLocal, buffers.outlineMemory);
 	if (!outline.empty())

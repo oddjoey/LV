@@ -264,11 +264,14 @@ vec4 Shade() {
         return vec4(Tonemap(tint.rgb * max(emissive, 1.0)), clamp(amount, 0.0, 1.0));
     }
 
-    vec3 albedo = fragColor * tint.rgb;
+    // A tint whose alpha is over 1 (2) paints over the model's own colours: their brightness kept, the tint's colour taken.
+    bool paintOver = tint.a > 1.5;
+    vec3 albedo = (paintOver ? vec3(dot(fragColor, vec3(0.299, 0.587, 0.114))) * 1.6 : fragColor) * tint.rgb;
     // With DLSS the scene renders smaller, so textures are biased to the mip the window would use.
     if (textureIndex != 0) {
         vec4 texel = texture(textures[nonuniformEXT(textureIndex) - 1], fragTexCoord, scene.renderParams.z);
-        albedo *= texel.rgb;
+        // (Painted over, the texture's colour goes too, its light and dark kept: leaves take any colour.)
+        albedo *= paintOver ? vec3(dot(texel.rgb, vec3(0.299, 0.587, 0.114))) * 1.6 : texel.rgb;
         // Cut out where the texture's clear, speckled where it's partly covered.
         if (shading == SHADING_CUTOUT) {
             float dither = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
@@ -278,7 +281,7 @@ vec4 Shade() {
     }
 
     if (shading == SHADING_UNLIT)
-        return vec4(Tonemap(albedo * max(emissive, 1.0)), tint.a);
+        return vec4(Tonemap(albedo * max(emissive, 1.0)), min(tint.a, 1.0));
 
     vec3 normal = normalize(fragNormal);
     if (!gl_FrontFacing)
@@ -350,7 +353,7 @@ vec4 Shade() {
     float fog = FogAmount(position, cameraDistance);
     lit = mix(lit, FogColor(-toCamera / max(cameraDistance, 1e-4)), fog);
 
-    return vec4(Tonemap(lit), tint.a);
+    return vec4(Tonemap(lit), min(tint.a, 1.0));
 }
 
 void main() {
