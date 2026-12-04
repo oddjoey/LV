@@ -194,7 +194,7 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 	std::vector<const DrawItem*> shadowCasters;
 	shadowCasters.reserve(opaque.size());
 	for (const auto& item : opaque)
-		if (item.object->CastsShadows() && item.object->GetShading() == ObjectShading::LIT)
+		if (item.object->CastsShadows() && (item.object->GetShading() == ObjectShading::LIT || item.object->GetShading() == ObjectShading::MATTE))
 			shadowCasters.push_back(&item);
 	std::vector<const DrawItem*> casters;
 	casters.reserve(opaque.size());

@@ -14,11 +14,11 @@ layout(location = 2) in vec4 inOutlineNormal;   // four signed bytes, the fourth
 layout(location = 0) out vec3 fragInk;
 layout(location = 1) out vec3 fragWorldPosition;
 
-// How wide, as a share of the screen's height.
-const float OUTLINE_WIDTH = 0.0016;
+// How wide, as a share of the screen's height: bold comic-book ink, about 3 pixels at 1080p.
+const float OUTLINE_WIDTH = 0.0029;
 // Where they start to thin, and where they're gone.
-const float OUTLINE_FADE_START = 60.0;
-const float OUTLINE_FADE_END = 130.0;
+const float OUTLINE_FADE_START = 70.0;
+const float OUTLINE_FADE_END = 150.0;
 
 void main() {
     InstanceData object = instances[slots[gl_InstanceIndex]];
@@ -43,11 +43,11 @@ void main() {
     gl_Position = scene.proj * scene.view * worldPosition;
     if ((object.flags & INSTANCE_IN_FRONT) != 0u)
         gl_Position.z *= 0.01;
-    // The ink: the object's own colour, very dark, and darker still as the daylight goes. It isn't lit, so a fixed
+    // The ink: the object's own colour, nearly black, and darker still as the daylight goes. It isn't lit, so a fixed
     // shade would glow against everything round it at night: it follows the outdoor light (the sky's, and some of the
     // sun's or moon's), never brighter than it is by day.
     vec3 skyLight = mix(scene.groundColor.rgb, mix(scene.skyHorizon.rgb, scene.skyZenith.rgb, 0.6), 0.7);
     float light = dot(skyLight + scene.sunColor.rgb * 0.3, vec3(0.2126, 0.7152, 0.0722));
-    fragInk = inColor * object.tint.rgb * min(0.16, light * 0.35);
+    fragInk = inColor * object.tint.rgb * min(0.05, light * 0.11);
     fragWorldPosition = worldPosition.xyz;
 }

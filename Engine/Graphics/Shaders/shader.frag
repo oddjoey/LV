@@ -212,9 +212,9 @@ float CelStep(float edge, float value) {
     return smoothstep(edge - width, edge + width, value);
 }
 
-// Light in flat bands: shade, half-lit and lit.
+// Light in two flat tones, as a painted cel: shade or lit, split hard where a face turns only a little toward it.
 float CelBands(float light) {
-    return 0.45 * CelStep(0.04, light) + 0.55 * CelStep(0.35, light);
+    return CelStep(0.1, light);
 }
 
 // Lamps, with a smooth cut-off at their range. Shadowed ones keep a little of their light in
@@ -271,7 +271,12 @@ vec4 Shade() {
     if (textureIndex != 0) {
         vec4 texel = texture(textures[nonuniformEXT(textureIndex) - 1], fragTexCoord, scene.renderParams.z);
         // (Painted over, the texture's colour goes too, its light and dark kept: leaves take any colour.)
-        albedo *= paintOver ? vec3(dot(texel.rgb, vec3(0.299, 0.587, 0.114))) * 1.6 : texel.rgb;
+        vec3 detail = texel.rgb;
+        // With cel shading the texture's grain is toned down halfway to its average colour (its smallest mip; not cut-out leaves, whose clear texels would pale it), so
+        // surfaces read as flat painted colour, as in a comic.
+        if (CelShading() && shading != SHADING_CUTOUT)
+            detail = mix(textureLod(textures[nonuniformEXT(textureIndex) - 1], fragTexCoord, 16.0).rgb, detail, 0.5);
+        albedo *= paintOver ? vec3(dot(detail, vec3(0.299, 0.587, 0.114))) * 1.6 : detail;
         // Cut out where the texture's clear, speckled where it's partly covered.
         if (shading == SHADING_CUTOUT) {
             float dither = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
@@ -305,6 +310,9 @@ vec4 Shade() {
             shadow = shadowFacing > 0.0 ? sampled : 0.0;
     }
     bool cel = CelShading();
+    // Cel colours are bolder: pushed an eighth further from their grey.
+    if (cel)
+        albedo = max(mix(vec3(dot(albedo, vec3(0.2126, 0.7152, 0.0722))), albedo, 1.12), 0.0);
     vec3 toCamera = scene.cameraPosition.xyz - position;
     float cameraDistance = length(toCamera);
     vec3 view = toCamera / max(cameraDistance, 1e-4);
@@ -328,7 +336,7 @@ vec4 Shade() {
         // One flat sky light, a little lighter on faces turned up; the shade a cool blue, as in a painted cel.
         vec3 skyLight = mix(scene.skyHorizon.rgb, scene.skyZenith.rgb, 0.6);
         ambient = mix(scene.groundColor.rgb, skyLight, 0.7 + 0.15 * CelStep(0.0, normal.y));
-        ambient *= mix(vec3(0.82, 0.9, 1.12), vec3(1.0), shadow);
+        ambient *= mix(vec3(0.74, 0.84, 1.1), vec3(1.0), shadow);
     }
     else {
         // Sky light from above, bounce from the ground below; a face turned to the sun gets a little of its warmth
