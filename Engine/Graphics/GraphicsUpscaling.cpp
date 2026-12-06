@@ -6,6 +6,9 @@
 
 void Graphics::CreateUpscaleResources()
 {
+	// The composite pass puts motion blur's off-screen scene on the swap chain too, with or without DLSS.
+	CreateCompositePipeline();
+	CreateBlurResources();
 	if (!m_dlss.IsAvailable())
 		return;
 
@@ -13,7 +16,6 @@ void Graphics::CreateUpscaleResources()
 	CreateUpscaleRenderPass();
 	CreateScenePipelines(m_upscaleRenderPass, vk::SampleCountFlagBits::e1, "Engine/Graphics/Shaders/Compiled/vert_mv.spv",
 		"Engine/Graphics/Shaders/Compiled/frag_mv.spv", 2, m_upscalePipeline, m_upscaleTransparentPipeline, m_upscaleOutlinePipeline);
-	CreateCompositePipeline();
 	LOG_SUCCESS("DLSS resources created!");
 }
 
@@ -90,44 +92,53 @@ void Graphics::CreateUpscaleRenderPass()
 
 void Graphics::CreateCompositePipeline()
 {
-	vk::DescriptorSetLayoutBinding binding {
-		.binding = 0,
-		.descriptorType = vk::DescriptorType::eCombinedImageSampler,
-		.descriptorCount = 1,
-		.stageFlags = vk::ShaderStageFlagBits::eFragment,
-		.pImmutableSamplers = nullptr
-	};
+	// The scene's colour, and its motion vectors for motion blur.
+	std::array<vk::DescriptorSetLayoutBinding, 2> bindings;
+	for (uint32_t i = 0; i < bindings.size(); i++)
+		bindings[i] = {
+			.binding = i,
+			.descriptorType = vk::DescriptorType::eCombinedImageSampler,
+			.descriptorCount = 1,
+			.stageFlags = vk::ShaderStageFlagBits::eFragment,
+			.pImmutableSamplers = nullptr
+		};
 	vk::DescriptorSetLayoutCreateInfo layoutInfo {
-		.bindingCount = 1,
-		.pBindings = &binding
+		.bindingCount = static_cast<uint32_t>(bindings.size()),
+		.pBindings = bindings.data()
 	};
 	if (m_logicalDevice.createDescriptorSetLayout(&layoutInfo, nullptr, &m_compositeSetLayout) != vk::Result::eSuccess)
-		throw std::runtime_error("Failed to create the DLSS composite descriptor set layout!");
+		throw std::runtime_error("Failed to create the composite descriptor set layout!");
 
+	// One set for DLSS's targets, one for motion blur's.
+	std::array<vk::DescriptorSetLayout, 2> setLayouts = { m_compositeSetLayout, m_compositeSetLayout };
 	vk::DescriptorPoolSize poolSize {
 		.type = vk::DescriptorType::eCombinedImageSampler,
-		.descriptorCount = 1
+		.descriptorCount = static_cast<uint32_t>(bindings.size() * setLayouts.size())
 	};
 	vk::DescriptorPoolCreateInfo poolInfo {
-		.maxSets = 1,
+		.maxSets = static_cast<uint32_t>(setLayouts.size()),
 		.poolSizeCount = 1,
 		.pPoolSizes = &poolSize
 	};
 	if (m_logicalDevice.createDescriptorPool(&poolInfo, nullptr, &m_compositeDescriptorPool) != vk::Result::eSuccess)
-		throw std::runtime_error("Failed to create the DLSS composite descriptor pool!");
+		throw std::runtime_error("Failed to create the composite descriptor pool!");
 
 	vk::DescriptorSetAllocateInfo allocInfo {
 		.descriptorPool = m_compositeDescriptorPool,
-		.descriptorSetCount = 1,
-		.pSetLayouts = &m_compositeSetLayout
+		.descriptorSetCount = static_cast<uint32_t>(setLayouts.size()),
+		.pSetLayouts = setLayouts.data()
 	};
-	if (m_logicalDevice.allocateDescriptorSets(&allocInfo, &m_compositeDescriptorSet) != vk::Result::eSuccess)
-		throw std::runtime_error("Failed to allocate the DLSS composite descriptor set!");
+	std::array<vk::DescriptorSet, 2> sets;
+	if (m_logicalDevice.allocateDescriptorSets(&allocInfo, sets.data()) != vk::Result::eSuccess)
+		throw std::runtime_error("Failed to allocate the composite descriptor sets!");
+	m_compositeDescriptorSet = sets[0];
+	m_blurDescriptorSet = sets[1];
 
-	// The output is already the window's size: one texel per pixel.
+	// The colour is already the window's size, so filtering changes nothing at the pixel centres; it smooths
+	// motion blur's taps between them, and DLSS's motion vectors, which are at the smaller render size.
 	vk::SamplerCreateInfo samplerInfo {
-		.magFilter = vk::Filter::eNearest,
-		.minFilter = vk::Filter::eNearest,
+		.magFilter = vk::Filter::eLinear,
+		.minFilter = vk::Filter::eLinear,
 		.mipmapMode = vk::SamplerMipmapMode::eNearest,
 		.addressModeU = vk::SamplerAddressMode::eClampToEdge,
 		.addressModeV = vk::SamplerAddressMode::eClampToEdge,
@@ -137,9 +148,17 @@ void Graphics::CreateCompositePipeline()
 	if (m_logicalDevice.createSampler(&samplerInfo, nullptr, &m_compositeSampler) != vk::Result::eSuccess)
 		throw std::runtime_error("Failed to create the DLSS composite sampler!");
 
+	// Motion blur's strength and longest smear (see composite.frag).
+	vk::PushConstantRange pushConstants {
+		.stageFlags = vk::ShaderStageFlagBits::eFragment,
+		.offset = 0,
+		.size = sizeof(glm::vec4)
+	};
 	vk::PipelineLayoutCreateInfo pipelineLayoutInfo {
 		.setLayoutCount = 1,
-		.pSetLayouts = &m_compositeSetLayout
+		.pSetLayouts = &m_compositeSetLayout,
+		.pushConstantRangeCount = 1,
+		.pPushConstantRanges = &pushConstants
 	};
 	if (m_logicalDevice.createPipelineLayout(&pipelineLayoutInfo, nullptr, &m_compositePipelineLayout) != vk::Result::eSuccess)
 		throw std::runtime_error("Failed to create the DLSS composite pipeline layout!");
@@ -265,20 +284,22 @@ void Graphics::CreateUpscaleTargets()
 	if (m_logicalDevice.createFramebuffer(&framebufferInfo, nullptr, &m_upscaleFramebuffer) != vk::Result::eSuccess)
 		throw std::runtime_error("Failed to create the DLSS framebuffer!");
 
-	vk::DescriptorImageInfo outputInfo {
-		.sampler = m_compositeSampler,
-		.imageView = m_upscaleOutput.view,
-		.imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal
-	};
-	vk::WriteDescriptorSet write {
-		.dstSet = m_compositeDescriptorSet,
-		.dstBinding = 0,
-		.dstArrayElement = 0,
-		.descriptorCount = 1,
-		.descriptorType = vk::DescriptorType::eCombinedImageSampler,
-		.pImageInfo = &outputInfo
-	};
-	m_logicalDevice.updateDescriptorSets(1, &write, 0, nullptr);
+	// The upscaled output, and the scene's motion vectors (for motion blur).
+	std::array<vk::DescriptorImageInfo, 2> imageInfos = { {
+		{ .sampler = m_compositeSampler, .imageView = m_upscaleOutput.view, .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal },
+		{ .sampler = m_compositeSampler, .imageView = m_upscaleMotion.view, .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal }
+	} };
+	std::array<vk::WriteDescriptorSet, 2> writes;
+	for (uint32_t i = 0; i < writes.size(); i++)
+		writes[i] = {
+			.dstSet = m_compositeDescriptorSet,
+			.dstBinding = i,
+			.dstArrayElement = 0,
+			.descriptorCount = 1,
+			.descriptorType = vk::DescriptorType::eCombinedImageSampler,
+			.pImageInfo = &imageInfos[i]
+		};
+	m_logicalDevice.updateDescriptorSets(static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 
 	auto commandBuffer = BeginSingleTimeCommands();
 	bool created = m_dlss.CreateFeature(commandBuffer, m_dlssMode, renderWidth, renderHeight, output.width, output.height);
@@ -319,6 +340,7 @@ void Graphics::CleanupUpscaleTargets()
 void Graphics::CleanupUpscaleResources()
 {
 	CleanupUpscaleTargets();
+	CleanupBlurResources();
 	m_logicalDevice.destroyPipeline(m_compositePipeline, nullptr);
 	m_logicalDevice.destroyPipelineLayout(m_compositePipelineLayout, nullptr);
 	m_logicalDevice.destroySampler(m_compositeSampler, nullptr);

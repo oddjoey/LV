@@ -29,6 +29,11 @@ public:
 	// instead of smearing them into the next one.
 	void ResetTemporalHistory();
 
+	// Motion blur for the frames from now on: how much of what moves across the screen is smeared along the way
+	// it moves, as by a shutter open for strength / 60 of a second (whatever the frame rate). 0 draws without it.
+	// Without DLSS it needs Graphics::SetMotionBlurEnabled on first.
+	void SetMotionBlur(float strength);
+
 	// Instance batches: one model drawn many times over (a forest's trees, a meadow's flowers), each copy only a matrix
 	// and a tint on the GPU, instead of an object each or the copies baked into one big model. Static: made once,
 	// shown or hidden whole, moved whole. Lit like objects (the tint multiplies the colour), culled as one sphere round
@@ -124,6 +129,7 @@ private:
 	bool										m_resetHistory = true;
 	std::chrono::steady_clock::time_point		m_lastFrameTime = {};
 	float										m_frameTimeMs = 0.f;
+	float										m_motionBlur = 0.f;
 
 	// Lamp shadow maps are only redrawn when what each lamp sees has changed (see the shadow pass).
 	std::array<uint64_t, MAX_SHADOWED_LIGHTS>	m_lampShadowHashes = {};

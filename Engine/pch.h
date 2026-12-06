@@ -53,6 +53,7 @@
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3native.h>
 #endif
+
 #include <vulkan/vulkan.hpp>
 
 #include <glm/glm.hpp>
@@ -61,6 +62,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <termcolor.hpp>
+
 #include <magic_enum.hpp>
 
 #include <imgui.h>

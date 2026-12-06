@@ -11,6 +11,29 @@ CLASS_SINGLETON_SOURCE(Graphics)
 
 Graphics::Graphics()
 {
+#ifdef _DEBUG
+	// The validation layers ship with the project (Libraries/vulkan/Bin). Point the loader at them, so debugging
+	// doesn't depend on where a Vulkan SDK was registered on this machine (a moved checkout leaves that stale).
+	// Must happen before the loader first looks for layers.
+	{
+		std::error_code error;
+		const std::filesystem::path layerPath = std::filesystem::absolute("Libraries/vulkan/Bin", error);
+		if (!error && std::filesystem::exists(layerPath / "VkLayer_khronos_validation.json", error))
+		{
+			std::string paths = layerPath.string();
+			char* existing = nullptr;
+			size_t length = 0;
+			if (_dupenv_s(&existing, &length, "VK_ADD_LAYER_PATH") == 0 && existing)
+			{
+				if (*existing)
+					paths += ";" + std::string(existing);
+				free(existing);
+			}
+			_putenv_s("VK_ADD_LAYER_PATH", paths.c_str());
+		}
+	}
+#endif
+
 	VULKAN_HPP_DEFAULT_DISPATCHER.init(vkGetInstanceProcAddr);
 
 	InitializeWindow();
@@ -914,6 +937,9 @@ void Graphics::RecreateSwapChain()
 	// DLSS's targets follow the window size.
 	if (m_dlssMode != DLSSMode::OFF)
 		CreateUpscaleTargets();
+	// And motion blur's.
+	if (m_blurEnabled)
+		CreateBlurTargets();
 
 	LOG_SUCCESS("Swapchain recreated successfully!");
 }
@@ -921,6 +947,9 @@ void Graphics::RecreateSwapChain()
 void Graphics::CleanupSwapChain()
 {
 	LOG_INFO("Cleaning up swapchain...");
+
+	// (Motion blur's targets draw into the multisampled colour and the depth.)
+	CleanupBlurTargets();
 
 	m_logicalDevice.destroyImageView(m_MSAAImageView, nullptr);
 	m_logicalDevice.destroyImage(m_MSAAImage, nullptr);

@@ -368,33 +368,45 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 		.depthStencil = { 1.f, 0 }
 	};
 
-	if (upscaling)
-	{
-		// The scene into DLSS's targets at the render size: colour, motion vectors and depth.
+	// Motion blur without DLSS: the scene drawn off screen first, with motion vectors, to be smeared on the
+	// way to the swap chain. (With DLSS, its targets are smeared from instead.)
+	bool blurring = camera && !upscaling && m_motionBlur > 0.f && m_graphics->m_blurFramebuffer;
+	// A scene pass that writes motion vectors as well: into DLSS's targets, or motion blur's.
+	auto drawSceneWithMotion = [&](const vk::RenderPass& renderPass, const vk::Framebuffer& framebuffer, vk::Extent2D size,
+		const vk::Pipeline& opaquePipeline, const vk::Pipeline& outlinePipeline, const vk::Pipeline& transparentPipeline) {
 		vk::ClearValue clearMotion = { .color = std::array<float, 4>{ 0.f, 0.f, 0.f, 0.f } };
 		std::array<vk::ClearValue, 3> sceneClears = { clearColor, clearMotion, clearDepth };
-		vk::Rect2D sceneArea = { .offset = { 0, 0 }, .extent = renderExtent };
+		vk::Rect2D sceneArea = { .offset = { 0, 0 }, .extent = size };
 		vk::RenderPassBeginInfo sceneBeginInfo = {
-			.renderPass = m_graphics->m_upscaleRenderPass,
-			.framebuffer = m_graphics->m_upscaleFramebuffer,
+			.renderPass = renderPass,
+			.framebuffer = framebuffer,
 			.renderArea = sceneArea,
 			.clearValueCount = static_cast<uint32_t>(sceneClears.size()),
 			.pClearValues = sceneClears.data()
 		};
 		commandBuffer.beginRenderPass(&sceneBeginInfo, vk::SubpassContents::eInline);
-		vk::Viewport sceneViewport { 0.f, 0.f, static_cast<float>(renderExtent.width), static_cast<float>(renderExtent.height), 0.f, 1.f };
+		vk::Viewport sceneViewport { 0.f, 0.f, static_cast<float>(size.width), static_cast<float>(size.height), 0.f, 1.f };
 		commandBuffer.setViewport(0, 1, &sceneViewport);
 		commandBuffer.setScissor(0, 1, &sceneArea);
 		commandBuffer.bindVertexBuffers(0, 1, &m_modelManger->m_vertexBuffer, &vertexOffset);
 		commandBuffer.bindIndexBuffer(m_modelManger->m_indexBuffer, 0, vk::IndexType::eUint32);
-		DrawList(commandBuffer, visibleOpaque, m_graphics->m_upscalePipeline);
+		DrawList(commandBuffer, visibleOpaque, opaquePipeline);
 		DrawBatches(commandBuffer, visibleBatches, m_graphics->m_pipelineLayout, false);
-		DrawOutlines(commandBuffer, visibleOpaque, visibleBatches, m_graphics->m_upscaleOutlinePipeline);
-		DrawList(commandBuffer, visibleTransparent, m_graphics->m_upscaleTransparentPipeline);
+		DrawOutlines(commandBuffer, visibleOpaque, visibleBatches, outlinePipeline);
+		DrawList(commandBuffer, visibleTransparent, transparentPipeline);
 		commandBuffer.endRenderPass();
+	};
 
+	if (upscaling)
+	{
+		// The scene into DLSS's targets at the render size: colour, motion vectors and depth.
+		drawSceneWithMotion(m_graphics->m_upscaleRenderPass, m_graphics->m_upscaleFramebuffer, renderExtent, m_graphics->m_upscalePipeline,
+			m_graphics->m_upscaleOutlinePipeline, m_graphics->m_upscaleTransparentPipeline);
 		RecordUpscale(commandBuffer, jitter, resetHistory);
 	}
+	else if (blurring)
+		drawSceneWithMotion(m_graphics->m_blurRenderPass, m_graphics->m_blurFramebuffer, extent, m_graphics->m_blurPipeline,
+			m_graphics->m_blurOutlinePipeline, m_graphics->m_blurTransparentPipeline);
 	m_resetHistory = false;
 	m_graphics->m_upscaleHistoryLost = false;
 	std::vector<vk::ClearValue> clearValues = { clearColor, clearDepth };
@@ -430,12 +442,21 @@ vk::CommandBuffer Renderer::RecordCommandBuffer(const uint32_t& imageIndex)
 	if (!camera)
 		return commandBuffer;
 
-	if (upscaling)
+	if (upscaling || blurring)
 	{
-		// DLSS's output, already at the window's size; the UI goes over it in the next subpass.
+		// DLSS's output or the scene drawn for motion blur, already at the window's size, smeared along its motion
+		// vectors with motion blur on; the UI goes over it in the next subpass.
+		// The motion vectors are one frame's movement: scaled to a shutter's worth of it at 60 frames a second, so the
+		// blur's the same length at any frame rate. (Kept within limits through a hitch or a burst of frames.)
+		float frameScale = m_frameTimeMs > 0.f ? std::clamp((1000.f / 60.f) / m_frameTimeMs, 0.25f, 4.f) : 1.f;
+		// The smear's never longer than this much of the screen: a cut the history wasn't reset for doesn't
+		// smear the whole frame.
+		constexpr float LONGEST_SMEAR = 0.05f;
+		glm::vec4 blurParams = { m_motionBlur * frameScale, LONGEST_SMEAR, 0.f, 0.f };
+		vk::DescriptorSet& set = upscaling ? m_graphics->m_compositeDescriptorSet : m_graphics->m_blurDescriptorSet;
 		commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, m_graphics->m_compositePipeline);
-		commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, m_graphics->m_compositePipelineLayout, 0, 1,
-			&m_graphics->m_compositeDescriptorSet, 0, nullptr);
+		commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, m_graphics->m_compositePipelineLayout, 0, 1, &set, 0, nullptr);
+		commandBuffer.pushConstants(m_graphics->m_compositePipelineLayout, vk::ShaderStageFlagBits::eFragment, 0, sizeof(blurParams), &blurParams);
 		commandBuffer.draw(3, 1, 0, 0);
 		return commandBuffer;
 	}
@@ -625,6 +646,11 @@ void Renderer::RecordUpscale(vk::CommandBuffer& commandBuffer, const glm::vec2& 
 void Renderer::ResetTemporalHistory()
 {
 	m_resetHistory = true;
+}
+
+void Renderer::SetMotionBlur(float strength)
+{
+	m_motionBlur = (std::max)(strength, 0.f);
 }
 
 bool Renderer::ShadowsActive() const

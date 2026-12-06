@@ -209,6 +209,12 @@ public:
 	// The size the scene is drawn at: the window's, or smaller with DLSS.
 	vk::Extent2D GetRenderExtent() const;
 
+	// Motion blur: while on, the targets the scene can be drawn into off screen (with motion vectors) are kept at
+	// the window's size, for the renderer to blur from when it's asked to (Renderer::SetMotionBlur). With DLSS, its
+	// own targets are blurred from instead. Turning it on or off rebuilds them.
+	void SetMotionBlurEnabled(bool enabled);
+	bool IsMotionBlurEnabled() const;
+
 	~Graphics();
 
 	// delete move/copy
@@ -317,6 +323,12 @@ private:
 	void CreateUpscaleTargets();
 	void CleanupUpscaleTargets();
 	void CleanupUpscaleResources();
+
+	// Motion blur without DLSS (GraphicsMotionBlur.cpp)
+	void CreateBlurResources();
+	void CreateBlurTargets();
+	void CleanupBlurTargets();
+	void CleanupBlurResources();
 
 	friend class Lordi;
 	friend class Renderer;
@@ -512,9 +524,23 @@ private:
 	vk::DescriptorSetLayout m_compositeSetLayout = {};
 	vk::DescriptorPool m_compositeDescriptorPool = {};
 	vk::DescriptorSet m_compositeDescriptorSet = {};
+	vk::DescriptorSet m_blurDescriptorSet = {};
 	vk::Sampler m_compositeSampler = {};
 	vk::PipelineLayout m_compositePipelineLayout = {};
 	vk::Pipeline m_compositePipeline = {};
+
+	// Motion blur without DLSS: the scene drawn at the window's size into multisampled colour (the swap chain pass's
+	// own, which that pass clears again after), motion and depth (the swap chain pass's) targets, the colour and motion
+	// resolved for the composite pass to blur from. Without multisampling, drawn into those straight.
+	bool m_blurEnabled = false;
+	vk::RenderPass m_blurRenderPass = {};
+	vk::Pipeline m_blurPipeline = {};
+	vk::Pipeline m_blurTransparentPipeline = {};
+	vk::Pipeline m_blurOutlinePipeline = {};
+	UpscaleImage m_blurMotionSamples = {};	// multisampled: only with MSAA
+	UpscaleImage m_blurColor = {};
+	UpscaleImage m_blurMotion = {};
+	vk::Framebuffer m_blurFramebuffer = {};
 
 	// Display mode, and where the window was before going fullscreen
 	DisplayMode m_displayMode = DisplayMode::WINDOWED;

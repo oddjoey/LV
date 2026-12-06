@@ -82,8 +82,8 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
-    <IncludePath>$(ProjectDir)Libraries\monocypher\src;$(ProjectDir)Libraries\vulkan\Include;$(ProjectDir)Libraries\glfw-3.4\include;$(ProjectDir)Libraries\imgui;$(ProjectDir)Libraries\glm;$(ProjectDir)Libraries\magic_enum\include\magic_enum;$(ProjectDir)Libraries\stb;$(ProjectDir)Libraries\termcolor\include\termcolor;$(ProjectDir)Libraries\tinyobjloader;$(ProjectDir)Libraries\ufbx;$(ProjectDir)Libraries\DLSS\include;$(IncludePath)</IncludePath>
-    <LibraryPath>$(LibraryPath)</LibraryPath>
+    <IncludePath>$(ProjectDir)Libraries\monocypher\src;$(ProjectDir)Libraries\vulkan\Include;$(ProjectDir)Libraries\glfw\include;$(ProjectDir)Libraries\imgui;$(ProjectDir)Libraries\glm;$(ProjectDir)Libraries\magic_enum\include\magic_enum;$(ProjectDir)Libraries\stb;$(ProjectDir)Libraries\termcolor\include\termcolor;$(ProjectDir)Libraries\tinyobjloader;$(ProjectDir)Libraries\ufbx;$(ProjectDir)Libraries\dlss\include;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)Libraries\glfw\lib-vc2026;$(LibraryPath)</LibraryPath>
     <SourcePath>$(SourcePath)</SourcePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -147,8 +147,8 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>vulkan-1.lib;glfw3.lib;nvsdk_ngx_d_dbg.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(ProjectDir)Libraries\vulkan\Lib;$(ProjectDir)Libraries\glfw-3.4\lib-vc2026;$(ProjectDir)Libraries\DLSS\lib\Windows_x86_64\x64</AdditionalLibraryDirectories>
+      <AdditionalDependencies>vulkan-1.lib;nvsdk_ngx_d_dbg.lib;glfw3.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(ProjectDir)Libraries\vulkan\Lib;$(ProjectDir)Libraries\glfw\lib-vc2026;$(ProjectDir)Libraries\DLSS\lib\Windows_x86_64\x64</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /y /d "$(ProjectDir)Libraries\DLSS\lib\Windows_x86_64\rel\nvngx_dlss.dll" "$(OutDir)"</Command>
@@ -208,43 +208,53 @@
     <ClCompile Include="Engine\Utility\InputManager.cpp" />
     <ClCompile Include="Engine\Networking\Socket.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Engine\Networking\Crypto.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Libraries\imgui\backends\imgui_impl_glfw.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Libraries\imgui\backends\imgui_impl_vulkan.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Libraries\imgui\imgui.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Libraries\imgui\imgui_demo.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Libraries\imgui\imgui_draw.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Libraries\imgui\imgui_tables.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Libraries\imgui\imgui_widgets.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Libraries\imgui\misc\cpp\imgui_stdlib.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Engine\Lordi.cpp" />
     <ClCompile Include="Engine\Utility\Settings.cpp" />
@@ -252,7 +262,8 @@
     <ClCompile Include="Engine\Graphics\IMGUI\IMGUIManager.cpp" />
     <ClCompile Include="Libraries\monocypher\src\monocypher.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Engine\Objects\Object.cpp" />
@@ -263,10 +274,12 @@
     <ClCompile Include="Engine\Audio\AudioManagerMac.cpp" />
     <ClCompile Include="Engine\Graphics\DLSS.cpp" />
     <ClCompile Include="Engine\Graphics\GraphicsUpscaling.cpp" />
+    <ClCompile Include="Engine\Graphics\GraphicsMotionBlur.cpp" />
     <ClCompile Include="Engine\Graphics\GraphicsLighting.cpp" />
     <ClCompile Include="Libraries\ufbx\ufbx.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="Engine\Graphics\Models\MeshBuilder.cpp" />
   </ItemGroup>

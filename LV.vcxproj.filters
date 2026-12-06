@@ -114,6 +114,9 @@
     <ClCompile Include="Engine\Graphics\GraphicsUpscaling.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Engine\Graphics\GraphicsMotionBlur.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Engine\Graphics\GraphicsLighting.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
