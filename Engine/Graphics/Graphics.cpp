@@ -2,6 +2,8 @@
 #include "Models/ModelManager.h"
 #include "../Lordi.h"
 
+#include <filesystem>
+
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
@@ -17,7 +19,9 @@ Graphics::Graphics()
 	// Must happen before the loader first looks for layers.
 	{
 		std::error_code error;
-		const std::filesystem::path layerPath = std::filesystem::absolute("Libraries/vulkan/Bin", error);
+		// Relative to Lordi's folder, which isn't the working directory when Lordi is a submodule.
+		const std::string& engineRoot = Lordi::Get()->GetSettings()->GetGraphicsSettings().sEngineRoot;
+		const std::filesystem::path layerPath = std::filesystem::absolute(engineRoot + "Libraries/vulkan/Bin", error);
 		if (!error && std::filesystem::exists(layerPath / "VkLayer_khronos_validation.json", error))
 		{
 			std::string paths = layerPath.string();
