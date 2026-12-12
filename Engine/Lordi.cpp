@@ -37,7 +37,6 @@ bool Lordi::InitializeSystems()
 	auto camera = m_cameraManager->CreateCamera(cameraInfo);
 	m_cameraManager->SetActiveCamera(camera);
 
-	m_settings = Settings::Get();
 	m_renderer = Renderer::Get();
 	m_imGUIManager = IMGUIManager::Get();
 	m_inputManager = InputManager::Get();
@@ -63,11 +62,6 @@ void Lordi::MainLoop()
 std::shared_ptr<Graphics> Lordi::GetGraphics() const
 {
 	return m_graphics;
-}
-
-std::shared_ptr<Settings> Lordi::GetSettings() const
-{
-	return Settings::Get();
 }
 
 void Lordi::Start()

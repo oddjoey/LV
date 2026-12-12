@@ -148,7 +148,7 @@
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>vulkan-1.lib;glfw3.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(ProjectDir)Libraries\vulkan\Lib;D:\Projects\Git Repos\LV\Libraries\glfw-3.4\lib-vc2026</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(ProjectDir)Libraries\vulkan\Lib;$(ProjectDir)Libraries\glfw-3.4\lib-vc2026</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -192,7 +192,6 @@
     <ClCompile Include="Libraries\imgui\imgui_widgets.cpp" />
     <ClCompile Include="Libraries\imgui\misc\cpp\imgui_stdlib.cpp" />
     <ClCompile Include="Engine\Lordi.cpp" />
-    <ClCompile Include="Engine\Utility\Settings.cpp" />
     <ClCompile Include="Engine\Utility\Utility.cpp" />
     <ClCompile Include="Engine\Graphics\IMGUI\IMGUIManager.cpp" />
     <ClCompile Include="main.cpp" />
@@ -223,7 +222,6 @@
     <ClInclude Include="Engine\Lordi.h" />
     <ClInclude Include="Engine\Graphics.h" />
     <ClInclude Include="Engine\Utility\Logger.h" />
-    <ClInclude Include="Engine\Utility\Settings.h" />
     <ClInclude Include="Engine\Utility\Utility.h" />
     <ClInclude Include="Engine\Objects\Object.h" />
     <ClInclude Include="Engine\Graphics\Models\Texture.h" />

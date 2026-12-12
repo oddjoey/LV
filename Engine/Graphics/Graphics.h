@@ -22,7 +22,6 @@
 
 #include "../Utility/Utility.h"
 #include "../Utility/Logger.h"
-#include "../Utility/Settings.h"
 #include "Models/Model.h"
 
 // Vulkan Graphics API: rendering

@@ -7,7 +7,6 @@
 
 #endif // _DEBUG
 
-#include "Utility/Settings.h"
 #include "Graphics/Renderer.h"
 #include "Objects/ObjectManager.h"
 #include "Utility/InputManager.h"
@@ -23,7 +22,6 @@ public:
 	Lordi& operator=(const Lordi& r) = delete;
 
 	std::shared_ptr<Graphics> GetGraphics() const;
-	std::shared_ptr<Settings> GetSettings() const;
 
 	void Start();
 private:
@@ -35,7 +33,6 @@ private:
 
 	std::shared_ptr<Renderer>				m_renderer = nullptr;
 	std::shared_ptr<Graphics>				m_graphics = nullptr;
-	std::shared_ptr<Settings>				m_settings = nullptr;
 	std::shared_ptr<ModelManager>			m_modelManger = nullptr;
 	std::shared_ptr<TextureManager>			m_textureManager = nullptr;
 	std::shared_ptr<ObjectManager>			m_objectManager = nullptr;

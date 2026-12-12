@@ -210,26 +210,7 @@ void Graphics::CreateSwapChain()
 	if (!formatFound)
 		LOG_WARNING("Requested swapchain format/color space not found on device, using device's first format/color format...");
 
-	auto graphicsSettings = Settings::Get()->GetGraphicsSettings();
-	switch (graphicsSettings.eVSync)
-	{
-		case VSyncOptions::NONE:
-			m_swapChainRequestedPresentMode = vk::PresentModeKHR::eImmediate; // No VSync
-			LOG_DEBUG("VSyncOptions::NONE / VK_PRESENT_MODE_IMMEDIATE_KHR");
-			break;
-		case VSyncOptions::ENABLED:
-			m_swapChainRequestedPresentMode = vk::PresentModeKHR::eFifo; // VSync
-			LOG_DEBUG("VSyncOptions::ENABLED / VK_PRESENT_MODE_FIFO_KHR");
-			break;
-		case VSyncOptions::RELAXED:
-			m_swapChainRequestedPresentMode = vk::PresentModeKHR::eFifoRelaxed; // Relaxed VSync
-			LOG_DEBUG("VSyncOptions::RELAXED / VK_PRESENT_MODE_FIFO_RELAXED_KHR");
-			break;
-		case VSyncOptions::MAILBOX:
-			m_swapChainRequestedPresentMode = vk::PresentModeKHR::eMailbox; // Mailbox VSync
-			LOG_DEBUG("VSyncOptions::MAILBOX / VK_PRESENT_MODE_MAILBOX_KHR");
-			break;
-	}
+	m_swapChainRequestedPresentMode = vk::PresentModeKHR::eImmediate;
 
 	m_swapChainPresentMode = vk::PresentModeKHR::eFifo;
 	bool presentFound = false;
@@ -448,8 +429,6 @@ void Graphics::CreateGraphicsPipeline()
 
 	LOG_DEBUG("Creating shader modules for vertex and fragment shaders...");
 
-	auto graphicsSettings = Settings::Get()->GetGraphicsSettings();
-
 	// Load shader byte code into memory
 	auto vertShaderCode = Utility::ReadFile("Engine/Graphics/Shaders/Compiled/vert.spv");
 	vk::ShaderModuleCreateInfo vertShaderInfo{
@@ -587,7 +566,7 @@ void Graphics::CreateGraphicsPipeline()
 	};
 
 	vk::PipelineColorBlendAttachmentState colorBlendAttachment {
-		.blendEnable = graphicsSettings.eColorBlending == ColorBlendingOptions::MIX ? VK_TRUE : VK_FALSE,
+		.blendEnable = VK_TRUE,
 		.srcColorBlendFactor = vk::BlendFactor::eOne,
 		.dstColorBlendFactor = vk::BlendFactor::eZero,
 		.colorBlendOp = vk::BlendOp::eAdd,
@@ -597,7 +576,7 @@ void Graphics::CreateGraphicsPipeline()
 	};
 	vk::PipelineColorBlendStateCreateInfo colorBlendInfo {
 		.flags = {},
-		.logicOpEnable = graphicsSettings.eColorBlending == ColorBlendingOptions::BITWISE ? VK_TRUE : VK_FALSE,
+		.logicOpEnable = VK_FALSE,
 		.logicOp = vk::LogicOp::eCopy,
 		.attachmentCount = 1,
 		.pAttachments = &colorBlendAttachment,
@@ -1015,6 +994,7 @@ void Graphics::CreateDescriptorPool(const uint32_t& numOfTextures)
 void Graphics::CreateDescriptorSets(const std::vector<vk::DescriptorImageInfo>& textureDescriptors)
 {
 	std::vector<vk::DescriptorSetLayout> dynamicUBODescriptorSetLayouts(m_maxFramesInFlight, m_dynamicUBODescriptorSetLayout);
+
 	vk::DescriptorSetAllocateInfo uboDescriptorSetAllocInfo {
 		.descriptorPool = m_graphicsDescriptorPool,
 		.descriptorSetCount = static_cast<uint32_t>(m_maxFramesInFlight),
@@ -1576,38 +1556,7 @@ bool Graphics::IsDeviceSuitable(const vk::PhysicalDevice& device)
 	else if (sampleCountFlags & vk::SampleCountFlagBits::e2)
 		m_MSAAMax = vk::SampleCountFlagBits::e2;
 
-	auto settings = Settings::Get()->GetGraphicsSettings();
-	switch (settings.eMSAA)
-	{
-	case MSAAOptions::X1:
-		m_MSAALevel = vk::SampleCountFlagBits::e1; // no multisampling
-		LOG_DEBUG("MSAAOptions::X1 / VK_SAMPLE_COUNT_1_BIT");
-		break;
-	case MSAAOptions::X2:
-		m_MSAALevel = vk::SampleCountFlagBits::e2; // 2x multisampling
-		LOG_DEBUG("MSAAOptions::X2 / VK_SAMPLE_COUNT_2_BIT");
-		break;
-	case MSAAOptions::X4:
-		m_MSAALevel = vk::SampleCountFlagBits::e4; // 4x multisampling
-		LOG_DEBUG("MSAAOptions::X4 / VK_SAMPLE_COUNT_4_BIT");
-		break;
-	case MSAAOptions::X8:
-		m_MSAALevel = vk::SampleCountFlagBits::e8; // 8x multisampling
-		LOG_DEBUG("MSAAOptions::X8 / VK_SAMPLE_COUNT_8_BIT");
-		break;
-	case MSAAOptions::X16:
-		m_MSAALevel = vk::SampleCountFlagBits::e16; // 16x multisampling
-		LOG_DEBUG("MSAAOptions::X16 / VK_SAMPLE_COUNT_16_BIT");
-		break;
-	case MSAAOptions::X32:
-		m_MSAALevel = vk::SampleCountFlagBits::e32; // 32x multisampling
-		LOG_DEBUG("MSAAOptions::X32 / VK_SAMPLE_COUNT_32_BIT");
-		break;
-	case MSAAOptions::X64:
-		m_MSAALevel = vk::SampleCountFlagBits::e64; // 64x multisampling
-		LOG_DEBUG("MSAAOptions::X64 / VK_SAMPLE_COUNT_64_BIT");
-		break;
-	}
+	m_MSAALevel = vk::SampleCountFlagBits::e1; // no multisampling
 
 	if (m_MSAALevel > m_MSAAMax)
 	{
@@ -1837,9 +1786,7 @@ void Graphics::InitializeWindow()
 	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 	glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
 
-	auto settings = Settings::Get()->GetGraphicsSettings();
-
-	m_window = glfwCreateWindow(settings.uiWindowWidth, settings.uiWindowHeight, settings.sWindowName.c_str(), nullptr, nullptr);
+	m_window = glfwCreateWindow(1920, 1080, "settings.sWindowName.c_str()", nullptr, nullptr);
 	if (m_window == nullptr)
 	{
 		glfwTerminate();
