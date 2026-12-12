@@ -83,13 +83,13 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
     <IncludePath>$(ProjectDir)Libraries\vulkan\Include;$(ProjectDir)Libraries\glfw-3.4\include;$(ProjectDir)Libraries\imgui;$(ProjectDir)Libraries\glm;$(ProjectDir)Libraries\magic_enum\include\magic_enum;$(ProjectDir)Libraries\stb;$(ProjectDir)Libraries\termcolor\include\termcolor;$(ProjectDir)Libraries\tinyobjloader;$(ProjectDir)Libraries\ufbx;$(IncludePath)</IncludePath>
-    <LibraryPath>$(LibraryPath)</LibraryPath>
+    <LibraryPath>$(ProjectDir)Libraries\vulkan\Lib;$(ProjectDir)Libraries\glfw-3.4\lib-vc2026;$(LibraryPath)</LibraryPath>
     <SourcePath>$(SourcePath)</SourcePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
-    <IncludePath>G:\Programming\Libraries\Vulkan-SDK\Include;G:\Programming\Libraries\stb_image;G:\Programming\Libraries\magic_enum-v0.9.7\include;G:\Programming\Libraries\termcolor;G:\Programming\Libraries\glm;G:\Programming\Libraries\tinyobjloader;G:\Programming\Libraries\glfw\glfw\include;G:\Programming\C++\Projects\LV\Libraries\imgui\backends;G:\Programming\C++\Projects\LV\Libraries\imgui;$(IncludePath)</IncludePath>
-    <LibraryPath>D:\Programming\Libraries\glfw\build\src\Release;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(ProjectDir)Libraries\vulkan\Include;$(ProjectDir)Libraries\glfw-3.4\include;$(ProjectDir)Libraries\imgui;$(ProjectDir)Libraries\glm;$(ProjectDir)Libraries\magic_enum\include\magic_enum;$(ProjectDir)Libraries\stb;$(ProjectDir)Libraries\termcolor\include\termcolor;$(ProjectDir)Libraries\tinyobjloader;$(ProjectDir)Libraries\ufbx;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)Libraries\vulkan\Lib;$(ProjectDir)Libraries\glfw-3.4\lib-vc2026;$(LibraryPath)</LibraryPath>
     <SourcePath>$(SourcePath)</SourcePath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -148,7 +148,8 @@
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>vulkan-1.lib;glfw3.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(ProjectDir)Libraries\vulkan\Lib;$(ProjectDir)Libraries\glfw-3.4\lib-vc2026</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>
+      </AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -170,7 +171,8 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>vulkan-1.lib;glfw3.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>D:\Programming\Libraries\Vulkan-SDK\Lib;D:\Programming\Libraries\glfw-3.3.9.bin.WIN64\lib-vc2022</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>
+      </AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>

@@ -72,8 +72,8 @@ void IMGUIManager::CreateDescriptorPool()
 {
 	std::vector<vk::DescriptorPoolSize> poolSizes = {
 		{ vk::DescriptorType::eSampler, IMGUI_IMPL_VULKAN_MINIMUM_SAMPLER_POOL_SIZE },
-		{ vk::DescriptorType::eCombinedImageSampler, IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE }
-		//{ vk::DescriptorType::eSampledImage, 1000 },
+		//{ vk::DescriptorType::eCombinedImageSampler, IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE },
+		{ vk::DescriptorType::eSampledImage, IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE },
 		//{ vk::DescriptorType::eStorageImage, 1000 },
 		//{ vk::DescriptorType::eUniformTexelBuffer, 1000 },
 		//{ vk::DescriptorType::eStorageTexelBuffer, 1000 },
